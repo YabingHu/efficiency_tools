@@ -166,12 +166,13 @@ Pages 产物。GitHub 的定时任务可能因平台负载延迟几分钟；也�
 
 ## 中文作者订阅
 
-「中文开发者订阅」通过 `sources.cn_authors` 订阅微博的宝玉xp、蚁工厂、karminski-牙医，
-以及知乎的苏剑林、刘聪NLP、李博杰。只保留最近 48 小时、具有 AI 实践依据的内容，
+「中文开发者订阅」通过 `sources.cn_authors` 订阅微博的宝玉xp、蚁工厂、karminski-牙医、
+歸藏的AI工具箱、Barret李靖和 AIGC·非著名程序员，以及知乎的苏剑林、刘聪NLP、李博杰和 BBuf。
+只保留最近 48 小时、具有 AI 实践依据的内容，
 复用日报去重和质量筛选。
 在 `sources.cn_authors.authors` 添加作者，每条填写 `platform`、`id` 和 `name`。
 微博使用 `weibo` 和数字 UID，知乎使用 `zhihu` 和主页 `/people/` 后的标识。
-当前配置校验允许最多 6 个账号。
+当前配置校验允许最多 10 个账号。
 安装、登录及云端专用 Secret 配置见[中文来源接入说明](docs/chinese-source-pilot.md)。
 
 ## 免费 X 采集

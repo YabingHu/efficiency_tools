@@ -330,6 +330,10 @@ sources:
       - {platform: weibo, id: "2169039837", name: "karminski-牙医"}
       - {platform: zhihu, id: "LiuCongNLP", name: "刘聪NLP"}
       - {platform: zhihu, id: "li-bo-jie", name: "李博杰"}
+      - {platform: weibo, id: "6182606334", name: "歸藏的AI工具箱"}
+      - {platform: weibo, id: "1812166904", name: "Barret李靖"}
+      - {platform: weibo, id: "5078115336", name: "AIGC·非著名程序员"}
+      - {platform: zhihu, id: "zhang-xiao-yu-45-67-74", name: "BBuf"}
   last30days:
     enabled: true
     english:
