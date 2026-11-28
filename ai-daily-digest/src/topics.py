@@ -14,6 +14,7 @@
 from __future__ import annotations
 
 import logging
+import re
 
 from .models import NewsItem
 
@@ -21,6 +22,24 @@ log = logging.getLogger(__name__)
 
 # 只对论文板做专题分流，非论文资讯不参与。
 ROUTABLE_SECTIONS = {"arxiv", "papers"}
+PAPER_MODEL_FOCUS = re.compile(
+    r"\b(?:llms?|vlms?|mllms?|language models?|foundation models?|"
+    r"large[- ](?:multimodal|reasoning|vision|audio|speech) models?|"
+    r"vision[- ]language|(?:diffusion|flow matching)[- ](?:models?|transformers?)|"
+    r"(?:image|video|audio|speech)[- ]generation models?|"
+    r"mixture[- ]of[- ]experts|moe|rag|retrieval[- ]augmented generation|"
+    r"kv[- ]cache|speculative decoding|instruction (?:fine[- ]?)?tuning|rlhf|"
+    r"coding agents?|(?:ai|llm|language model)[- ](?:agents?|assistants?)|"
+    r"agentic|agent harness(?:es)?|autoresearch harness(?:es)?|"
+    r"gpt|chatgpt|claude|gemini|qwen|deepseek|llama|grok|"
+    r"stable diffusion|ollama|vllm|sglang)\b|大模型|语言模型|基础模型|扩散模型",
+    re.IGNORECASE,
+)
+
+
+def has_paper_model_focus(title: str, abstract: str) -> bool:
+    """Require clear model or agent context beyond generic task terminology."""
+    return bool(PAPER_MODEL_FOCUS.search(f"{title}\n{abstract}"))
 
 
 def is_paper(item: NewsItem) -> bool:

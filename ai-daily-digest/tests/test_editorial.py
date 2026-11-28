@@ -13,6 +13,26 @@ from src.models import NewsItem
 
 
 @pytest.mark.parametrize("stage", ["pre_llm", "post_llm"])
+def test_paper_uses_original_model_relevance_before_quality_or_coverage(stage, cfg):
+    battery = NewsItem(
+        "arxiv:2611.34779", "arxiv", "Adaptive Reliability Reserves for Residential Battery Fleets",
+        "https://arxiv.org/abs/2611.34779", "arXiv",
+        text="The released benchmark and controllers support residential battery programs. "
+             "We compare independent-home optimization with proximal policy optimization training.",
+        summary_zh="语言模型研究" * 16, importance=5,
+    )
+    diffusion = NewsItem(
+        "arxiv:2611.12345", "arxiv", "Guidance as Variance Matching",
+        "https://arxiv.org/abs/2611.12345", "arXiv",
+        text="We study how guidance in diffusion models changes posterior variance. " * 3,
+        importance=4,
+    )
+    assert filter_noise_items(cfg, [battery, diffusion], stage=stage) == [diffusion]
+    assert "缺少大模型" in battery.meta["selection_reason"]
+    assert "coverage_note" not in battery.meta
+
+
+@pytest.mark.parametrize("stage", ["pre_llm", "post_llm"])
 @pytest.mark.parametrize("section", ["community", "community_cn"])
 def test_community_relevance_cannot_be_overridden_by_heat_or_section_floor(stage, section):
     candidate = item(

@@ -8,7 +8,7 @@ from collections import Counter, defaultdict
 
 from .events import annotate_event, merge_event_sources
 from .models import NewsItem
-from .topics import is_paper
+from .topics import has_paper_model_focus, is_paper
 
 AI_TERMS = (
     "ai", "llm", "gpt", "agent", "rag", "model", "transformer", "claude",
@@ -214,6 +214,11 @@ def filter_noise_items(cfg: dict, items: list[NewsItem], *, stage: str) -> list[
         item.meta.pop("selection_reason", None)
         section = item.section
         reason = ""
+        if item.source in {"arXiv", "HF Papers"} and not has_paper_model_focus(
+            item.title, source_content(item),
+        ):
+            item.meta["selection_reason"] = "标题和摘要缺少大模型或生成式模型的相关线索"
+            continue
         if section in {"community", "community_cn", "github"}:
             if not has_community_ai_context(item.title, source_content(item)):
                 item.meta["selection_reason"] = "标题和有效正文未命中 AI 相关性规则"
