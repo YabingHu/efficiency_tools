@@ -147,7 +147,9 @@ def score_item_quality(item: NewsItem) -> float:
     if item.summary_zh and len(item.summary_zh.strip()) >= 80:
         score += 7
         reasons.append("信息量充足")
-    elif item.text and len(item.text.strip()) >= 160:
+    elif len(item.text.strip()) >= 160 or (
+        item.section == "community_cn" and has_sufficient_source(item, 60)
+    ):
         score += 4
     else:
         score -= 12

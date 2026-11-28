@@ -126,7 +126,7 @@ sections:
   community_cn:
     enabled: true
     title: "🇨🇳 中文开发者订阅"
-    subtitle: "微博与知乎作者分享的实测、部署和排障经验"
+    subtitle: "微博与知乎作者分享的 AI 思考、技术观察和开发经验"
     limit: 3
     max_per_source: 2
 
@@ -321,7 +321,7 @@ sources:
     lookback_hours: 48
     max_per_author: 5
     timeout_seconds: 100
-    practice_only: true
+    practice_only: false
     toutiao_content: true
     authors:
       - {platform: weibo, id: "1727858283", name: "宝玉xp"}

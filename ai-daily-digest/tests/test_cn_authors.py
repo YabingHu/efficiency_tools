@@ -1,12 +1,15 @@
 import json
 from copy import deepcopy
 from datetime import UTC, datetime, timedelta
+from email.utils import format_datetime
 from types import SimpleNamespace
 
 import pytest
 
+from src.cn_pilot import normalize
 from src.collectors import cn_authors
 from src.config import validate_config
+from src.editorial import filter_noise_items
 from src.main import deduplicate
 
 
@@ -26,7 +29,7 @@ def payload(when):
     }
 
 
-def test_author_feed_uses_existing_practice_filter_and_stable_ids(cfg, monkeypatch):
+def test_author_feed_uses_stable_ids(cfg, monkeypatch):
     now = datetime.now(UTC)
     cfg["sources"]["cn_authors"]["authors"] = cfg["sources"]["cn_authors"]["authors"][:1]
     monkeypatch.setattr(cn_authors, "_run_worker", lambda *a: payload(now - timedelta(hours=1)))
@@ -38,6 +41,35 @@ def test_author_feed_uses_existing_practice_filter_and_stable_ids(cfg, monkeypat
     assert first[0].meta["author"] == "宝玉xp"
     assert first[0].meta["collection_method"] == "author_feed"
     assert len(deduplicate(first + second, {"community_cn"})) == 1
+
+
+def test_author_feed_keeps_short_ai_opinion_through_editorial_selection(cfg, monkeypatch):
+    now = datetime.now(UTC)
+    cfg["sources"]["cn_authors"]["authors"] = cfg["sources"]["cn_authors"]["authors"][:1]
+    opinion = (
+        "我认为 AI 编程把瓶颈从写代码转到了验收。"
+        "当修改变得容易，团队更需要在动手前明确哪些行为必须保留，"
+        "并安排理解业务的人来审查改动，否则合并越快，沟通成本反而越高。"
+    )
+    posts = [
+        opinion,
+        "欢迎报名 AI 训练营，现在限时优惠，点击报名。",
+        "今天打算去公园散步，顺便看看附近新开的咖啡店。",
+    ]
+    rows = normalize("weibo", [
+        {"mblog": {"id": str(i), "text": post, "created_at": format_datetime(now)}}
+        for i, post in enumerate(posts, 1)
+    ])
+    monkeypatch.setattr(cn_authors, "_run_worker", lambda *a: {"status": "ok", "items": rows})
+    today = now.astimezone(cn_authors.ZoneInfo(cfg["timezone"])).date()
+
+    items = cn_authors.collect(cfg, today)
+
+    assert len(items) == 1
+    assert items[0].text == opinion
+    assert filter_noise_items(cfg, items, stage="pre_llm") == items
+    assert filter_noise_items(cfg, items, stage="post_llm") == items
+    assert "coverage_note" not in items[0].meta
 
 
 def test_rejects_old_future_undated_and_unexpected_host(cfg):

@@ -67,7 +67,7 @@ def normalize(
                 continue
             body = text_only(row.get("text", ""))
             url = f"https://m.weibo.cn/detail/{ident}"
-            title = body[:100]
+            title = body[:48] + ("…" if len(body) > 48 else "")
             try:
                 published = parsedate_to_datetime(row.get("created_at", "")).isoformat()
             except (ValueError, TypeError):
