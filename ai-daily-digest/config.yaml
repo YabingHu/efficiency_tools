@@ -1,6 +1,7 @@
 # LLM 每日早报生成器配置
 timezone: Asia/Shanghai
 output_dir: output
+site_url: https://yabinghu.github.io/efficiency_tools/
 collection_workers: 6
 initial_visible_items: 4  # 每个板块默认显示条数，其余内容可展开
 
@@ -120,7 +121,7 @@ sections:
   community:
     enabled: true
     title: "🌍 海外社区热议"
-    subtitle: "Reddit · X · YouTube · Bluesky · Hacker News · Lobsters · Stack Exchange"
+    subtitle: "Hacker News · DEV Community · Product Hunt · Lobsters · Stack Exchange · Reddit · X · YouTube · Bluesky"
     limit: 8
     max_per_source: 2  # 来源充足时单一社区最多占两席，不足时自动补满
   community_cn:
@@ -271,6 +272,21 @@ sources:
         url: https://blogs.nvidia.com/feed/
         section: industry
         first_party: true
+      - name: GitHub Changelog
+        url: https://github.blog/changelog/feed/
+        section: industry
+        first_party: true
+        ai_only: true
+      - name: Ai2 News
+        url: https://allenai.org/rss.xml
+        section: industry
+        first_party: true
+        max_staleness_hours: 168
+      - name: Mistral News
+        url: https://raw.githubusercontent.com/alan-turing-institute/ai-rss-feeds/main/feeds/mistral-news.xml
+        section: industry
+        first_party: true
+        max_staleness_hours: 168
       - name: 量子位
         url: https://www.qbitai.com/category/%e8%b5%84%e8%ae%af/feed
         section: media
@@ -305,6 +321,21 @@ sources:
       sites:
         - {site: genai, name: GenAI Stack Exchange}
         - {site: ai, name: AI Stack Exchange}
+  discovery:
+    enabled: true
+    lookback_hours: 48
+    dev_tags: [llm, agents]
+    dev_limit: 5
+    product_hunt_limit: 3
+    hf_model_limit: 4
+    release_limit: 6
+    release_repos:
+      - anthropics/claude-code
+      - openai/codex
+      - google-gemini/gemini-cli
+      - vllm-project/vllm
+      - sgl-project/sglang
+      - huggingface/transformers
   # 免费 X 通道：通过 python -m src.x_setup 配置自己的登录会话。
   x_twscrape:
     enabled: true
@@ -364,21 +395,25 @@ sources:
     sites:
       - name: Anthropic Newsroom
         parser: anthropic
+        min_parsed_items: 3
         url: https://www.anthropic.com/news
         fetch_content: true
         max_items: 8
       - name: DeepSeek Official
         parser: deepseek
+        min_parsed_items: 1
         url: https://www.deepseek.com/en/transparency/
         fetch_content: false
         max_items: 4
       - name: Qwen Code Blog
         parser: qwen
+        min_parsed_items: 3
         url: https://qwenlm.github.io/qwen-code-docs/en/blog/
         fetch_content: true
         max_items: 6
       - name: Kimi Research
         parser: kimi
+        min_parsed_items: 3
         url: https://www.kimi.com/en/blog/
         fetch_content: true
         max_items: 6

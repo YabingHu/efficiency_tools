@@ -6,9 +6,13 @@ import os
 import re
 import tempfile
 from datetime import datetime
+from email.utils import format_datetime
 from pathlib import Path
+from urllib.parse import urljoin
+from xml.etree import ElementTree as ET
 from zoneinfo import ZoneInfo
 
+from bs4 import BeautifulSoup
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
 from .editorial import LOW_SIGNAL_PATTERNS, has_sufficient_source, quality_sort_key, topic_tags
@@ -67,6 +71,7 @@ def render_archive(cfg: dict, report_dates: list[str], *, retention_days: int) -
     html = template.render(
         report_dates=report_dates,
         retention_days=retention_days,
+        show_feed=bool(cfg.get("site_url")),
         generated_at=datetime.now(
             ZoneInfo(cfg.get("timezone", "Asia/Shanghai"))
         ).strftime("%Y-%m-%d %H:%M %Z"),
@@ -75,6 +80,37 @@ def render_archive(cfg: dict, report_dates: list[str], *, retention_days: int) -
     out_dir.mkdir(parents=True, exist_ok=True)
     path = out_dir / "archive.html"
     _atomic_write_text(path, html)
+    return path
+
+
+def render_feed(cfg: dict, reports: list[tuple]) -> Path | None:
+    """Build an issue feed from the same published cards as the HTML archive."""
+    if not (site := cfg.get("site_url")):
+        return None
+    site = site.rstrip("/") + "/"
+    root = ET.Element("rss", version="2.0")
+    channel = ET.SubElement(root, "channel")
+    ET.SubElement(channel, "title").text = "大模型每日早报"
+    ET.SubElement(channel, "link").text = site
+    ET.SubElement(channel, "description").text = "大模型每日早报的最新期刊与精选标题"
+    ET.SubElement(channel, "language").text = "zh-CN"
+    for report_date, path in reports:
+        soup = BeautifulSoup(path.read_text(encoding="utf-8"), "html.parser")
+        headlines = soup.select(".must-read-title") or soup.select("article.card .title a")
+        entry = ET.SubElement(channel, "item")
+        link = urljoin(site, f"{report_date.isoformat()}.html")
+        ET.SubElement(entry, "title").text = f"大模型每日早报 · {report_date.isoformat()}"
+        ET.SubElement(entry, "link").text = link
+        ET.SubElement(entry, "guid", isPermaLink="true").text = link
+        ET.SubElement(entry, "description").text = "\n".join(
+            title.get_text(" ", strip=True) for title in headlines[:5]
+        )
+        if stamp := soup.select_one("#edition-generated-at[datetime]"):
+            ET.SubElement(entry, "pubDate").text = format_datetime(
+                datetime.fromisoformat(stamp["datetime"]),
+            )
+    path = Path(cfg["_root"]) / cfg.get("output_dir", "output") / "feed.xml"
+    _atomic_write_text(path, ET.tostring(root, encoding="unicode", xml_declaration=True) + "\n")
     return path
 
 
@@ -258,6 +294,7 @@ def render(cfg: dict, items: list[NewsItem], overview: list[str],
         if section["entries"]:
             sections.append(section)
 
+    generated = datetime.now(ZoneInfo(cfg.get("timezone", "Asia/Shanghai")))
     html = template.render(
         date_str=report_date.strftime("%Y-%m-%d"),
         weekday=WEEKDAYS[report_date.weekday()],
@@ -266,9 +303,9 @@ def render(cfg: dict, items: list[NewsItem], overview: list[str],
         empty_sections=empty_sections,
         rejected=rejected or [],
         rejected_count=sum(len(group["entries"]) for group in rejected or []),
-        generated_at=datetime.now(
-            ZoneInfo(cfg.get("timezone", "Asia/Shanghai"))
-        ).strftime("%Y-%m-%d %H:%M %Z"),
+        generated_at=generated.strftime("%Y-%m-%d %H:%M %Z"),
+        generated_timestamp=generated.isoformat(),
+        show_feed=bool(cfg.get("site_url")),
     )
 
     out_dir = Path(cfg["_root"]) / cfg.get("output_dir", "output")

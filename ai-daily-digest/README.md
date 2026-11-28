@@ -119,6 +119,34 @@ RSS 若只提供搜索页链接且没有有效文章地址，卡片会展开已�
 并标注「展开全文（RSS 未提供原文直链）」，避免将搜索页作为原文入口。历史报告随页面保留全文，
 不依赖额外文件；源站正常提供文章地址时仍使用文章链接。
 
+### 扩展信源与选稿诊断
+
+DEV Community 和 Product Hunt 补充海外社区候选。DEV 通过公开文章接口取得正文，
+Product Hunt 按平台活动时间发现产品，并在取得足够素材时送入选稿。
+Hugging Face Hub 使用模型仓库创建时间和模型卡，重点 GitHub 仓库使用正式 Release 的发布时间。
+GitHub Changelog、Ai2 和 Mistral 接入「业界动态」，均保留原始发布时间。
+Stack Exchange 使用问题正文，Lobsters 优先使用帖子描述，并限量补读外链。
+
+`run-status.json` 的 `source_funnel` 按来源记录上游返回数、进入选稿的候选数、
+含独立正文的条数、通过选稿的条数、实际刊出数和落选阶段。上游未提供可计数结果时返回数为
+`null`。连续三期明确返回零条时，GitHub Actions 摘要会给出提示。
+官方网页另有 `min_parsed_items`，按时间过滤前检查列表解析量；解析异常和内容过期各有状态。
+
+日更把摘要前和摘要后可回放的选稿快照存入 `digest-history` 产物的 `selection-replay/` 目录。
+下载并解包后，可在本地对同一批候选比较新旧配置：
+
+```bash
+python -m src.selection_replay --directory history/selection-replay --days 14
+python -m src.selection_replay --directory history/selection-replay --stage post_llm --candidate-config candidate.yaml
+```
+
+回放输出逐源保留数及增减名单。默认用该期实际选稿结果作对照，也可通过
+`--baseline-config` 指定旧配置。可回放的期数从启用快照的第一期开始累积。
+
+历史归档同时生成 `feed.xml`，每期 RSS 条目链接到当天日报，并列出已刊出的精选标题。
+本地生成日报后运行 `python -m src.history` 即可生成同一份 RSS。
+公开站点通过首页和归档页上的「RSS 订阅」访问。
+
 ## Windows 定时任务
 
 ```powershell

@@ -6,6 +6,7 @@ import hashlib
 import logging
 import re
 from datetime import UTC, datetime, timedelta
+from time import perf_counter
 from urllib.parse import urljoin, urlsplit
 
 from bs4 import BeautifulSoup
@@ -121,14 +122,13 @@ def _parse_kimi(soup: BeautifulSoup, base_url: str) -> list[dict]:
 def _parse_qwen(soup: BeautifulSoup, base_url: str) -> list[dict]:
     rows = []
     for anchor in soup.select('a[href*="/blog/"]'):
-        date_match = MONTH_DATE.search(anchor.get_text(" ", strip=True))
-        title_node = anchor.find(["h2", "h3"])
-        if not date_match or title_node is None:
+        title_node = anchor.find(["h2", "h3", "h4"])
+        if title_node is None or not (published := _card_date(anchor, visible_text=True)):
             continue
         summary_node = anchor.find("p")
         summary = summary_node.get_text(" ", strip=True) if summary_node else ""
         rows.append({
-            "date": _date(date_match.group(0), "%b %d, %Y"),
+            "date": published,
             "title": title_node.get_text(" ", strip=True),
             "url": urljoin(base_url, anchor.get("href", "")),
             "text": summary,
@@ -163,7 +163,7 @@ PARSERS = {
 }
 
 
-def _collect_site(cfg: dict, site_cfg: dict, as_of: datetime) -> tuple[str, list[NewsItem], str]:
+def _collect_site(cfg: dict, site_cfg: dict, as_of: datetime) -> tuple[list[NewsItem], dict]:
     name = site_cfg["name"]
     parser = PARSERS[site_cfg["parser"]]
     url = site_cfg["url"]
@@ -173,19 +173,29 @@ def _collect_site(cfg: dict, site_cfg: dict, as_of: datetime) -> tuple[str, list
         rows = parser(BeautifulSoup(response.text, "html.parser"), url)
     except Exception as exc:
         log.warning("官方更新 [%s] 拉取失败: %s", name, exc)
-        return name, [], "failed"
+        return [], {"status": "failed", "error_type": type(exc).__name__}
+
+    parsed = len({row["url"] for row in rows if row.get("date") and row.get("title")
+                  and safe_http_url(row.get("url"))})
+    minimum = site_cfg.get("min_parsed_items", 1)
+    metrics = {"received_items": len(rows), "parsed_items": parsed, "min_parsed_items": minimum}
+    if parsed < minimum:
+        log.warning("官方更新 [%s] 只解析到 %d 条，低于列表页预期 %d 条", name, parsed, minimum)
+        if not parsed:
+            return [], {"status": "parse_error", **metrics}
 
     dated = [row for row in rows if row.get("date") and row["date"] <= as_of]
     newest = max((row["date"] for row in dated), default=None)
     if newest is None:
         log.warning("官方更新 [%s] 缺少可用发布时间", name)
-        return name, [], "undated"
+        return [], {"status": "empty", **metrics}
 
+    metrics["latest_published_at"] = newest.isoformat()
     source_cfg = cfg["sources"]["official_updates"]
     max_staleness = timedelta(hours=source_cfg.get("max_staleness_hours", 120))
     if as_of - newest > max_staleness:
         log.info("官方更新 [%s] 暂无近期内容", name)
-        return name, [], "stale"
+        return [], {"status": "parse_error" if parsed < minimum else "stale", **metrics}
     cutoff = newest - timedelta(hours=source_cfg.get("lookback_hours", 72))
 
     items = []
@@ -215,7 +225,8 @@ def _collect_site(cfg: dict, site_cfg: dict, as_of: datetime) -> tuple[str, list
         if len(items) >= site_cfg.get("max_items", 8):
             break
     log.info("官方更新 [%s] 收到 %d 条", name, len(items))
-    return name, items, "ok" if items else "empty"
+    status = "partial" if parsed < minimum else "ok" if items else "empty"
+    return items, {"status": status, "received": len(items), **metrics}
 
 
 def collect(cfg: dict, today) -> list[NewsItem]:
@@ -228,8 +239,10 @@ def collect(cfg: dict, today) -> list[NewsItem]:
     items = []
     statuses = {}
     for site_cfg in source_cfg.get("sites", []):
-        name, site_items, status = _collect_site(cfg, site_cfg, as_of)
-        statuses[name] = {"status": status, "received": len(site_items)}
+        started = perf_counter()
+        site_items, status = _collect_site(cfg, site_cfg, as_of)
+        status["duration_ms"] = round((perf_counter() - started) * 1000)
+        statuses[site_cfg["name"]] = status
         items.extend(site_items)
     cfg.setdefault("_collector_status", {})["official_updates"] = {"sites": statuses}
     return items

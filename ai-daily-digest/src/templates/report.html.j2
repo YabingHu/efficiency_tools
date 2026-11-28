@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>大模型每日早报 · {{ date_str }}</title>
+{% if show_feed %}<link rel="alternate" type="application/rss+xml" title="大模型每日早报" href="feed.xml">{% endif %}
 <script>document.documentElement.classList.add('js')</script>
 <style>
   :root {
@@ -277,6 +278,7 @@
     <div class="header-meta">
       <div class="date">{{ date_str }} · {{ weekday }}</div>
       <a class="archive-link" href="archive.html">查看最近 31 天</a>
+      {% if show_feed %}<a class="archive-link" href="feed.xml">RSS 订阅</a>{% endif %}
     </div>
     <p class="header-feedback">
       对早报有改进建议？欢迎<a href="https://github.com/YabingHu/efficiency_tools/issues/new" target="_blank" rel="noopener">提交 GitHub Issue</a>，
@@ -420,7 +422,7 @@
       {% endfor %}
     </details>
     {% endif %}
-    由 LLM 每日早报生成器自动生成 · {{ generated_at }}<br>
+    由 LLM 每日早报生成器自动生成 · <time id="edition-generated-at" datetime="{{ generated_timestamp }}">{{ generated_at }}</time><br>
     数据来源：HuggingFace / arXiv / GitHub / RSS / Hacker News / Lobsters / Stack Exchange / Reddit / X / 中文公开平台
   </footer>
 </main>

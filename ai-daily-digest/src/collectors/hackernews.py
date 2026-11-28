@@ -41,7 +41,7 @@ def collect(cfg: dict, today) -> list[NewsItem]:
             return query, resp.json().get("hits", [])
         except Exception as e:
             log.warning("HN 查询 [%s] 失败: %s", query, e)
-            return query, []
+            return query, None
 
     queries = src_cfg.get("queries", ["LLM"])
     results = {}
@@ -54,7 +54,7 @@ def collect(cfg: dict, today) -> list[NewsItem]:
 
     # 按配置顺序合并，确保并发不会改变相同分数下的稳定顺序。
     for query in queries:
-        hits = results.get(query, [])
+        hits = results.get(query) or []
         for hit in hits:
             oid = hit.get("objectID")
             if not oid or oid in seen:
@@ -122,4 +122,11 @@ def collect(cfg: dict, today) -> list[NewsItem]:
             log.info("HN 跳过 %d 条无正文内容", missing)
         items = [item for item in items if item.meta["content_available"]]
     log.info("HN 命中 %d 条", len(items))
+    failures = sum(hits is None for hits in results.values())
+    status = "failed" if failures and failures == len(results) else (
+        "partial" if failures else "ok" if items else "empty"
+    )
+    cfg.setdefault("_collector_status", {})["hackernews"] = {
+        "status": status, "received_items": len(seen),
+    }
     return items

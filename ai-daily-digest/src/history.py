@@ -10,7 +10,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from .config import load_config
-from .renderer import render_archive
+from .renderer import render_archive, render_feed
 
 log = logging.getLogger(__name__)
 
@@ -59,9 +59,10 @@ def sync_history(
     shutil.copyfile(source, history_dir / report_name)
 
     cutoff = report_date - timedelta(days=retention_days - 1)
-    for path in (history_dir / "editorial").glob("*.json"):
-        if (parsed_date := _report_date(path)) is not None and parsed_date < cutoff:
-            path.unlink()
+    for folder in ("editorial", "selection-replay"):
+        for path in (history_dir / folder).glob("*.json"):
+            if (parsed_date := _report_date(path)) is not None and parsed_date < cutoff:
+                path.unlink()
     retained: list[tuple[date, Path]] = []
     for path in history_dir.glob("*.html"):
         parsed_date = _report_date(path)
@@ -79,6 +80,7 @@ def sync_history(
 
     report_dates = [item_date.isoformat() for item_date, _ in retained]
     render_archive(cfg, report_dates, retention_days=retention_days)
+    render_feed(cfg, retained)
     log.info("已准备最近 %d 天归档，共 %d 份", retention_days, len(report_dates))
     return report_dates
 

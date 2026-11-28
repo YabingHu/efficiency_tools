@@ -2,19 +2,23 @@
 import json
 import logging
 import os
-from collections import defaultdict
+from collections import Counter, defaultdict
 from datetime import date, timedelta
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from .editorial import source_content
+from .editorial import has_sufficient_source, source_content
 from .models import NewsItem
 from .renderer import write_json
 from .utils import safe_http_url
 
 log = logging.getLogger(__name__)
 HEALTHY = {"ok", "empty", "stale"}
-FAILED = {"failed", "partial", "undated", "invalid_credentials"}
+FAILED = {"failed", "partial", "undated", "invalid_credentials", "parse_error", "missing_runtime"}
+COLLECTOR_NAMES = {
+    "hackernews": "Hacker News", "x_twscrape": "X", "github": "GitHub Trending",
+    "arxiv": "arXiv", "hf_papers": "HF Papers",
+}
 SELECTION_STAGES = {
     "section_disabled": "所属板块未启用",
     "invalid_url": "没有可用的原文链接",
@@ -50,7 +54,60 @@ def _health_statuses(diagnostics: dict) -> dict[str, str]:
     return {name: state for name, state in statuses.items() if state in HEALTHY | FAILED}
 
 
-def _source_health(directory: Path, today: date, statuses: dict[str, str]) -> dict:
+def source_funnel(diagnostics, items, eligible, selected):
+    """Count distinct collection and editorial stages by the displayed source name."""
+    leaves = {}
+    for collector, details in diagnostics.get("source_status", {}).items():
+        for group in ("feeds", "sites"):
+            leaves.update(details.get(group, {}))
+        if collector in COLLECTOR_NAMES:
+            leaves[COLLECTOR_NAMES[collector]] = details
+        if collector == "cn_authors":
+            platforms = defaultdict(list)
+            for author in details.get("authors", []):
+                platforms[author["platform"]].append(author)
+            for platform, authors in platforms.items():
+                name = {"weibo": "微博", "zhihu": "知乎"}.get(platform, platform)
+                counts = [entry.get("received_items") for entry in authors]
+                leaves[name] = {
+                    "status": "partial" if any(entry["status"] in FAILED for entry in authors)
+                    else "ok" if any(entry.get("accepted") for entry in authors) else "empty",
+                    "received_items": sum(value for value in counts if type(value) is int)
+                    if any(type(value) is int for value in counts) else None,
+                }
+    failures = set(diagnostics.get("failed_collectors", []))
+    for collector, count in diagnostics.get("collector_counts", {}).items():
+        if collector in COLLECTOR_NAMES:
+            name = COLLECTOR_NAMES[collector]
+            default = {
+                "status": "failed" if collector in failures else "ok" if count else "empty",
+            }
+            elapsed = diagnostics.get("collector_duration_ms", {}).get(collector)
+            leaves[name] = {"duration_ms": elapsed, **leaves.get(name, default)}
+
+    collected = Counter(item.source for item in items)
+    with_body = Counter(item.source for item in items if has_sufficient_source(item, 1))
+    qualified = Counter(item.source for item in eligible)
+    published = Counter(item.source for item in selected)
+    losses = defaultdict(Counter)
+    for item in items:
+        if stage := item.meta.get("selection_stage"):
+            losses[item.source][stage] += 1
+    return {
+        name: {
+            "status": leaves.get(name, {}).get("status", "ok"),
+            "received": leaves.get(name, {}).get("received_items"),
+            "duration_ms": leaves.get(name, {}).get("duration_ms"),
+            "error_type": leaves.get(name, {}).get("error_type"),
+            "candidates": collected[name], "with_body": with_body[name],
+            "qualified": qualified[name], "published": published[name],
+            "dropped": dict(sorted(losses[name].items())),
+        }
+        for name in sorted(leaves.keys() | collected.keys())
+    }
+
+
+def _source_health(directory: Path, today: date, statuses: dict[str, str], funnel: dict) -> dict:
     """Use prior edition logs so reruns on the same date never double-count."""
     earlier = []
     for offset in range(1, 31):
@@ -58,28 +115,59 @@ def _source_health(directory: Path, today: date, statuses: dict[str, str]) -> di
         path = directory / f"{day}.json"
         if path.is_file():
             try:
-                outcomes = json.loads(path.read_text(encoding="utf-8"))["source_outcomes"]
+                document = json.loads(path.read_text(encoding="utf-8"))
+                outcomes = document["source_outcomes"]
                 if isinstance(outcomes, dict):
-                    earlier.append((day, outcomes))
+                    old_funnel = document.get("source_funnel")
+                    if not isinstance(old_funnel, dict):
+                        old_funnel = {name: {"candidates": count} for name, count in Counter(
+                            row["source"] for row in document.get("candidates", [])
+                            if isinstance(row, dict) and isinstance(row.get("source"), str)
+                        ).items()}
+                    earlier.append((day, outcomes, old_funnel))
             except (OSError, ValueError, TypeError, KeyError):
                 log.warning("无法读取来源记录 %s", path.name)
     health = {}
     for name, state in sorted(statuses.items()):
         streak = int(state in FAILED)
         if streak:
-            for _, previous in earlier:
+            for _, previous, _ in earlier:
                 if previous.get(name) not in FAILED:
                     break
                 streak += 1
         last_success = today if state in HEALTHY else next(
-            (day for day, previous in earlier if previous.get(name) in HEALTHY), None,
+            (day for day, previous, _ in earlier if previous.get(name) in HEALTHY), None,
         )
         health[name] = {
             "status": state,
             "consecutive_failures": streak,
             "last_success": last_success.isoformat() if last_success else None,
         }
+    _add_funnel_history(funnel, today, earlier)
     return health
+
+
+def _add_funnel_history(funnel, today, earlier):
+    for name, row in funnel.items():
+        last_fetch = today if row["status"] in HEALTHY else next(
+            (day for day, _, previous in earlier
+             if previous.get(name, {}).get("status") in HEALTHY),
+            None,
+        )
+        last_nonempty = today if row["candidates"] else next(
+            (day for day, _, previous in earlier if previous.get(name, {}).get("candidates")),
+            None,
+        )
+        row["last_successful_fetch"] = last_fetch.isoformat() if last_fetch else None
+        row["last_nonempty"] = last_nonempty.isoformat() if last_nonempty else None
+        streak = int(row["status"] == "empty" and row["received"] == 0)
+        if streak:
+            for _, _, previous in earlier:
+                prior = previous.get(name, {})
+                if prior.get("status") != "empty" or prior.get("received") != 0:
+                    break
+                streak += 1
+        row["consecutive_zero_results"] = streak
 
 
 def _candidate_rows(items: list[NewsItem], selected: list[NewsItem], must_reads: list[NewsItem]):
@@ -171,33 +259,47 @@ def rejected_candidates(cfg: dict, items: list[NewsItem], selected: list[NewsIte
 
 def write_editorial_log(cfg: dict, today: date, diagnostics: dict, items: list[NewsItem],
                         selected: list[NewsItem], must_reads: list[NewsItem], *,
-                        live: bool, success: bool) -> dict:
+                        live: bool, success: bool, eligible: list[NewsItem] | None = None) -> dict:
     root = Path(cfg["_root"])
     health_dir = root / "history" / "editorial"
     directory = health_dir if live else root / "logs" / "editorial"
     statuses = _health_statuses(diagnostics)
-    health = _source_health(health_dir, today, statuses) if live else {}
+    funnel = source_funnel(
+        diagnostics, items, eligible if eligible is not None else selected, selected,
+    )
+    health = _source_health(health_dir, today, statuses, funnel) if live else {}
+    diagnostics["source_funnel"] = funnel
     try:
         write_json(directory / f"{today}.json", {
             "report_date": today.isoformat(),
             "success": success,
             "source_outcomes": statuses,
             "source_health": health,
+            "source_funnel": funnel,
             "candidates": list(_candidate_rows(items, selected, must_reads)),
         })
     except OSError as exc:
         log.warning("无法写入选稿日志: %s", exc)
     warnings = [name for name, row in health.items() if row["consecutive_failures"] >= 3]
+    empty_warnings = [name for name, row in funnel.items()
+                      if row.get("consecutive_zero_results", 0) >= 3]
     if warnings:
         log.warning("连续至少 3 次采集异常：%s", "、".join(warnings))
-        if summary_path := os.environ.get("GITHUB_STEP_SUMMARY"):
-            try:
-                with Path(summary_path).open("a", encoding="utf-8") as handle:
-                    handle.write("### 早报来源连续采集异常\n\n")
-                    for name in warnings:
-                        count = health[name]["consecutive_failures"]
-                        label = name.replace("\n", " ").replace("\r", " ")
-                        handle.write(f"- {label} · 连续 {count} 期\n")
-            except OSError as exc:
-                log.warning("无法写入 Actions 摘要: %s", exc)
+    if empty_warnings:
+        log.warning("连续至少 3 期返回零条：%s", "、".join(empty_warnings))
+    summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+    if summary_path and (warnings or empty_warnings):
+        try:
+            with Path(summary_path).open("a", encoding="utf-8") as handle:
+                handle.write("### 早报来源诊断\n\n")
+                for name in warnings:
+                    label = name.replace("\n", " ").replace("\r", " ")
+                    count = health[name]["consecutive_failures"]
+                    handle.write(f"- {label} · 连续 {count} 期异常\n")
+                for name in empty_warnings:
+                    label = name.replace("\n", " ").replace("\r", " ")
+                    count = funnel[name]["consecutive_zero_results"]
+                    handle.write(f"- {label} · 连续 {count} 期返回零条\n")
+        except OSError as exc:
+            log.warning("无法写入 Actions 摘要: %s", exc)
     return health

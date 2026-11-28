@@ -20,6 +20,7 @@ from .collectors import (
     arxiv_papers,
     cn_authors,
     community_sources,
+    discovery,
     github_trending,
     hackernews,
     hf_papers,
@@ -37,9 +38,17 @@ from .editorial import (
     quality_sort_key,
 )
 from .events import annotate_event, merge_event_sources
-from .renderer import check_template, must_read_items, render, selected_items, write_status
+from .renderer import (
+    check_template,
+    must_read_items,
+    render,
+    selected_items,
+    write_json,
+    write_status,
+)
 from .run_diagnostics import mark_dropped, rejected_candidates, write_editorial_log
 from .seen_ledger import SeenLedger
+from .selection_replay import snapshot
 from .summarizer import Summarizer
 from .topics import paper_topic_sections, route_paper_topics
 from .utils import canonical_url, safe_http_url, take_with_source_limit
@@ -52,6 +61,7 @@ COLLECTORS = {
     "rss": (rss_news.collect, {"industry", "media"}),
     "hackernews": (hackernews.collect, {"community"}),
     "community_sources": (community_sources.collect, {"community"}),
+    "discovery": (discovery.collect, {"community", "industry", "github"}),
     "last30days": (last30days_sources.collect, {"community", "community_cn"}),
     "cn_authors": (cn_authors.collect, {"community_cn"}),
     "x_twscrape": (x_twscrape.collect, {"community"}),
@@ -98,7 +108,7 @@ def collect_all(cfg: dict, report_date) -> tuple[list, dict]:
     }
     results = {}
     cfg["_collector_status"] = {}
-    failed = []
+    failed, durations = [], {}
     workers = min(cfg.get("collection_workers", 5), max(1, len(selected)))
     with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="collector") as pool:
         futures = {
@@ -116,7 +126,9 @@ def collect_all(cfg: dict, report_date) -> tuple[list, dict]:
                 failed.append(name)
                 log.exception("[%s] 采集器异常，跳过", name)
             finally:
-                log.info("[%s] 采集耗时 %.2fs", name, perf_counter() - started)
+                elapsed = perf_counter() - started
+                durations[name] = round(elapsed * 1000)
+                log.info("[%s] 采集耗时 %.2fs", name, elapsed)
 
     empty = sorted(name for name in selected if not results.get(name))
     if empty:
@@ -124,6 +136,7 @@ def collect_all(cfg: dict, report_date) -> tuple[list, dict]:
     diagnostics = {
         "source_status": dict(cfg["_collector_status"]),
         "collector_counts": {name: len(results.get(name, [])) for name in selected},
+        "collector_duration_ms": durations,
         "failed_collectors": sorted(failed),
         "empty_collectors": empty,
     }
@@ -161,7 +174,14 @@ def section_collection_notes(cfg: dict, items: list, diagnostics: dict) -> dict[
         if "official_updates" in sources:
             sites = status.get("official_updates", {}).get("sites", {})
             states.extend(site.get("status") for site in sites.values())
-        if any(name in failures for name in sources) or set(states) & {"failed", "partial"}:
+        for collector in ("community_sources", "discovery", "last30days"):
+            if collector in sources:
+                sites = status.get(collector, {}).get("sites", {})
+                states.extend(site.get("status") for site in sites.values()
+                              if site.get("section", "community") == section)
+        if any(name in failures for name in sources) or set(states) & {
+            "failed", "partial", "parse_error",
+        }:
             notes[section] = "有来源采集异常，本期未取得候选"
         elif all(state == "historical_unsupported" for state in states):
             notes[section] = "来源不支持历史日期回补"
@@ -345,6 +365,7 @@ def main():
     # 3. 先排除弱相关与缺少素材的内容，避免高热度噪声占掉预裁剪名额。
     before_quality = len(deduped)
     filtered = filter_noise_items(cfg, deduped, stage="pre_llm")
+    replay = {"pre_llm": snapshot(deduped, filtered)} if live_diagnostics else {}
     mark_dropped(deduped, filtered, "pre_summary_quality")
     deduped = filtered
     pre_quality_dropped = before_quality - len(deduped)
@@ -376,6 +397,8 @@ def main():
     apply_quality_scores(deduped)
     before_post_quality = len(deduped)
     filtered = filter_noise_items(cfg, deduped, stage="post_llm")
+    if live_diagnostics:
+        replay["post_llm"] = snapshot(deduped, filtered)
     mark_dropped(deduped, filtered, "post_summary_quality")
     deduped = filtered
     post_quality_dropped = before_post_quality - len(deduped)
@@ -393,8 +416,10 @@ def main():
     )
     diagnostics["source_health"] = write_editorial_log(
         cfg, report_date.date(), diagnostics, items, published, must_reads,
-        live=live_diagnostics, success=True,
+        live=live_diagnostics, success=True, eligible=deduped,
     )
+    if replay:
+        write_json(root / "history" / "selection-replay" / f"{report_date:%Y-%m-%d}.json", replay)
 
     # 6. 把本期真正展示的条目登记进跨天去重台账，供后续几天抑制重复
     if ledger is not None:

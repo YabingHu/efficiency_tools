@@ -3,7 +3,11 @@ import html
 import logging
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import UTC, datetime, timedelta
+from time import perf_counter
 
+from bs4 import BeautifulSoup
+
+from ..content_extractor import extract_text_from_url
 from ..http_client import get as http_get
 from ..models import NewsItem
 from ..utils import report_end_utc
@@ -25,10 +29,10 @@ def _parse_iso_datetime(value: str) -> datetime | None:
     return parsed.astimezone(UTC)
 
 
-def _collect_lobsters(cfg: dict, as_of: datetime, since: datetime) -> list[NewsItem]:
+def _collect_lobsters(cfg: dict, as_of: datetime, since: datetime) -> tuple[list[NewsItem], dict]:
     source_cfg = cfg["sources"]["community_sources"].get("lobsters", {})
     if not source_cfg.get("enabled", True):
-        return []
+        return [], {"status": "disabled"}
     try:
         response = http_get(
             source_cfg.get("url", LOBSTERS_API), cfg=cfg, headers=HEADERS,
@@ -37,7 +41,7 @@ def _collect_lobsters(cfg: dict, as_of: datetime, since: datetime) -> list[NewsI
         stories = response.json()
     except Exception as exc:
         log.warning("Lobsters 拉取失败: %s", exc)
-        return []
+        return [], {"status": "failed", "error_type": type(exc).__name__}
 
     min_score = source_cfg.get("min_score", 5)
     min_comments = source_cfg.get("min_comments", 2)
@@ -56,17 +60,14 @@ def _collect_lobsters(cfg: dict, as_of: datetime, since: datetime) -> list[NewsI
         article_url = str(story.get("url") or "").strip() or discussion_url
         if not story_id or not title or not article_url:
             continue
-        tags = [str(tag) for tag in story.get("tags", [])]
         items.append(NewsItem(
             id=f"lobsters:{story_id}",
             section="community",
             title=title,
             url=article_url,
             source="Lobsters",
-            text=(
-                f"Lobsters AI 社区：{score} 分，{comments} 条评论。"
-                f"标签：{', '.join(tags)}。讨论：{discussion_url}"
-            ),
+            text=BeautifulSoup(story.get("description") or "", "html.parser")
+            .get_text(" ", strip=True)[:4000],
             score=float(score),
             meta={
                 "points": score,
@@ -75,7 +76,13 @@ def _collect_lobsters(cfg: dict, as_of: datetime, since: datetime) -> list[NewsI
                 "published": created_at.isoformat(),
             },
         ))
-    return items
+    targets = [item for item in sorted(items, key=lambda item: item.score, reverse=True)
+               if len(item.text) < 60 and item.url != item.meta["discussion_url"]]
+    fetch_cfg = {**cfg, "http": {**cfg.get("http", {}), "read_timeout_seconds": 8}}
+    for item in targets[:3]:
+        if body := extract_text_from_url(item.url, fetch_cfg, min_chars=60):
+            item.text = body[:4000]
+    return items, {"status": "ok" if items else "empty", "received_items": len(stories)}
 
 
 def _collect_stackexchange_site(
@@ -83,7 +90,7 @@ def _collect_stackexchange_site(
     site_cfg: dict,
     as_of: datetime,
     since: datetime,
-) -> tuple[str, list[NewsItem]]:
+) -> tuple[list[NewsItem], dict]:
     site = site_cfg["site"]
     name = site_cfg["name"]
     source_cfg = cfg["sources"]["community_sources"]["stackexchange"]
@@ -97,20 +104,21 @@ def _collect_stackexchange_site(
                 "sort": "hot",
                 "order": "desc",
                 "pagesize": source_cfg.get("max_fetch_per_site", 20),
-                "filter": "default",
+                "filter": "withbody",
             },
         )
         response.raise_for_status()
         payload = response.json()
     except Exception as exc:
         log.warning("Stack Exchange [%s] 拉取失败: %s", name, exc)
-        return name, []
+        return [], {"status": "failed", "error_type": type(exc).__name__}
 
     if payload.get("backoff"):
         log.warning("Stack Exchange 要求退避 %s 秒", payload["backoff"])
 
     items = []
-    for question in payload.get("items", []):
+    questions = payload.get("items", [])
+    for question in questions:
         activity = datetime.fromtimestamp(
             question.get("last_activity_date") or question.get("creation_date") or 0,
             tz=UTC,
@@ -127,17 +135,14 @@ def _collect_stackexchange_site(
         views = int(question.get("view_count") or 0)
         # Stack Exchange 票数整体小于 HN；组合回答与浏览量形成可比较的热度分。
         ranking_score = votes * 10 + min(answers * 5, 30) + min(views / 20, 30)
-        tags = [str(tag) for tag in question.get("tags", [])]
+        body = BeautifulSoup(question.get("body") or "", "html.parser").get_text(" ", strip=True)
         items.append(NewsItem(
             id=f"stackexchange:{site}:{question_id}",
             section="community",
             title=title,
             url=url,
             source=name,
-            text=(
-                f"{name}：{votes} 票，{answers} 个回答，{views} 次浏览。"
-                f"标签：{', '.join(tags)}"
-            ),
+            text=body[:4000],
             score=float(ranking_score),
             meta={
                 "points": votes,
@@ -147,7 +152,7 @@ def _collect_stackexchange_site(
                 "published": activity.isoformat(),
             },
         ))
-    return name, items
+    return items, {"status": "ok" if items else "empty", "received_items": len(questions)}
 
 
 def collect(cfg: dict, today) -> list[NewsItem]:
@@ -164,20 +169,23 @@ def collect(cfg: dict, today) -> list[NewsItem]:
             for site_cfg in stack_cfg.get("sites", [])
         )
 
-    results = {}
+    results, statuses = {}, {}
     with ThreadPoolExecutor(
         max_workers=max(1, len(tasks)), thread_name_prefix="community",
     ) as pool:
-        futures = {pool.submit(function, *args): name for name, function, args in tasks}
+        futures = {pool.submit(function, *args): (name, perf_counter())
+                   for name, function, args in tasks}
         for future in as_completed(futures):
-            name = futures[future]
+            name, started = futures[future]
             try:
-                result = future.result()
-                results[name] = result[1] if isinstance(result, tuple) else result
-            except Exception:
+                results[name], statuses[name] = future.result()
+            except Exception as exc:
                 results[name] = []
+                statuses[name] = {"status": "failed", "error_type": type(exc).__name__}
                 log.exception("社区源 [%s] 解析异常，跳过", name)
+            statuses[name]["duration_ms"] = round((perf_counter() - started) * 1000)
 
+    cfg.setdefault("_collector_status", {})["community_sources"] = {"sites": statuses}
     items = [item for name, _, _ in tasks for item in results.get(name, [])]
     log.info("社区扩展源命中 %d 条", len(items))
     return items

@@ -441,13 +441,17 @@ def _chinese_items(
 
 
 def _collect_english(cfg: dict, report_date, source_cfg: dict) -> list[NewsItem]:
-    script = _script_path(cfg, "en")
-    if script is None:
-        log.warning("未找到 last30days 英文 skill，跳过英文扩展社区来源")
-        return []
     sources = {str(value).lower() for value in source_cfg.get(
         "sources", ["reddit", "x", "youtube", "bluesky"]
     )}
+    sites = {}
+    cfg.setdefault("_collector_status", {})["last30days"] = {"sites": sites}
+    script = _script_path(cfg, "en")
+    if script is None:
+        log.warning("未找到 last30days 英文 skill，跳过英文扩展社区来源")
+        for source in sorted(sources):
+            sites[EN_SOURCE_LABELS.get(source, source)] = {"status": "missing_runtime"}
+        return []
     topic = source_cfg.get("topic", "LLM OR GPT OR Claude OR Gemini OR DeepSeek")
     plan = {
         "intent": "breaking_news",
@@ -475,14 +479,23 @@ def _collect_english(cfg: dict, report_date, source_cfg: dict) -> list[NewsItem]
         "--plan", json.dumps(plan, ensure_ascii=False, separators=(",", ":")),
     ], source_cfg.get("timeout_seconds", 150))
     status = payload.get("source_status", {})
-    if isinstance(status, dict):
-        for source in sorted(sources):
-            source_status = status.get(source)
-            if source_status:
-                log.info(
-                    "%s 来源状态: %s", EN_SOURCE_LABELS.get(source, source), source_status,
-                )
-    return _english_items(payload, sources)
+    items = _english_items(payload, sources)
+    for source in sorted(sources):
+        label = EN_SOURCE_LABELS.get(source, source)
+        upstream = status.get(source) if isinstance(status, dict) else None
+        received = len(list(_platform_rows(payload, source)))
+        if payload.get("_engine_status", "ok") != "ok":
+            state = "failed"
+        elif upstream == "skipped-unconfigured":
+            state = "unconfigured"
+        elif upstream in ("error", "failed", "timeout", "rate-limited"):
+            state = "failed"
+        else:
+            state = "ok" if any(item.source == label for item in items) else "empty"
+        sites[label] = {"status": state, "received_items": received}
+        if upstream:
+            log.info("%s 来源状态: %s", label, upstream)
+    return items
 
 
 def _collect_chinese(cfg: dict, report_date, source_cfg: dict) -> list[NewsItem]:

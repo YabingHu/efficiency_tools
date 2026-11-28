@@ -22,6 +22,7 @@ def test_collects_lobsters_and_stackexchange_with_heat_metadata(monkeypatch, cfg
             return Response([{
                 "short_id": "abc123",
                 "title": "New open model",
+                "description": "<p>We published an open LLM and compared two decoding methods.</p>",
                 "url": "https://example.com/model",
                 "comments_url": "https://lobste.rs/s/abc123/model",
                 "score": 12,
@@ -30,6 +31,7 @@ def test_collects_lobsters_and_stackexchange_with_heat_metadata(monkeypatch, cfg
                 "tags": ["ai"],
             }])
         site = kwargs["params"]["site"]
+        assert kwargs["params"]["filter"] == "withbody"
         return Response({"items": [{
             "question_id": 42,
             "title": "RAG &amp; evaluation",
@@ -39,6 +41,7 @@ def test_collects_lobsters_and_stackexchange_with_heat_metadata(monkeypatch, cfg
             "view_count": 200,
             "last_activity_date": 1784304000,
             "tags": ["rag"],
+            "body": "<p>How should we evaluate retrieval misses in a RAG application?</p>",
         }]})
 
     monkeypatch.setattr(community_sources, "http_get", fake_get)
@@ -51,3 +54,5 @@ def test_collects_lobsters_and_stackexchange_with_heat_metadata(monkeypatch, cfg
     assert stack_item.title == "RAG & evaluation"
     assert stack_item.meta["comments"] == 3
     assert stack_item.meta["discussion_url"] == stack_item.url
+    assert stack_item.text == "How should we evaluate retrieval misses in a RAG application?"
+    assert cfg["_collector_status"]["community_sources"]["sites"]["Lobsters"]["received_items"] == 1

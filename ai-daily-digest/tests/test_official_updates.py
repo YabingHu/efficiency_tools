@@ -1,3 +1,5 @@
+from datetime import UTC, datetime
+
 from bs4 import BeautifulSoup
 
 from src.collectors import official_updates
@@ -118,3 +120,26 @@ def test_parses_qwen_code_blog_cards():
     assert len(rows) == 1
     assert rows[0]["title"] == "Qwen Code Weekly"
     assert rows[0]["url"].endswith("/qwen-code-docs/en/blog/weekly-update/")
+
+
+def test_qwen_parses_machine_dates_and_flags_an_empty_listing(cfg, monkeypatch):
+    page = """
+    <a href="/en/blog/post/"><h3>Release note</h3>
+       <time datetime="2026-11-19">November 19, 2026</time></a>
+    """
+    assert official_updates._parse_qwen(
+        BeautifulSoup(page, "html.parser"), "https://qwenlm.github.io",
+    )[0]["date"] == datetime(2026, 11, 19, tzinfo=UTC)
+
+    class Response:
+        text = "<html><p>No listing after a markup redesign</p></html>"
+
+        def raise_for_status(self):
+            pass
+
+    monkeypatch.setattr(official_updates, "http_get", lambda *args, **kwargs: Response())
+    site = cfg["sources"]["official_updates"]["sites"][0]
+    items, status = official_updates._collect_site(cfg, site, datetime(2026, 11, 20, tzinfo=UTC))
+    assert items == []
+    assert status["status"] == "parse_error"
+    assert status["parsed_items"] == 0

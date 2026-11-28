@@ -37,6 +37,11 @@ def validate_config(cfg: dict) -> None:
     """尽早拒绝会导致静默丢数据或危险输出路径的配置。"""
     if not isinstance(cfg, dict):
         raise ValueError("config.yaml 顶层必须是对象")
+    if "site_url" in cfg:
+        _http_url(cfg["site_url"], "site_url")
+        parsed_site = urlsplit(cfg["site_url"])
+        if parsed_site.query or parsed_site.fragment or parsed_site.username:
+            raise ValueError("site_url 必须是不含查询、片段及凭据的站点地址")
 
     try:
         ZoneInfo(cfg.get("timezone", "Asia/Shanghai"))
@@ -203,9 +208,11 @@ def validate_config(cfg: dict) -> None:
         if not isinstance(feed, dict) or not str(feed.get("name", "")).strip():
             raise ValueError(f"{path}.name 不能为空")
         _http_url(feed.get("url"), f"{path}.url")
-        for key in ("fetch_content", "first_party"):
+        for key in ("fetch_content", "first_party", "ai_only"):
             if not isinstance(feed.get(key, False), bool):
                 raise ValueError(f"{path}.{key} 必须是布尔值")
+        if "max_staleness_hours" in feed:
+            _positive_int(feed["max_staleness_hours"], f"{path}.max_staleness_hours", maximum=720)
         if "content_selector" in feed and (
             not isinstance(feed["content_selector"], str) or not feed["content_selector"].strip()
         ):
@@ -213,6 +220,24 @@ def validate_config(cfg: dict) -> None:
         section = feed.get("section", "industry")
         if section not in sections:
             raise ValueError(f"{path}.section 引用了不存在的板块: {section}")
+
+    discovery = sources.get("discovery", {})
+    if not isinstance(discovery, dict) or not isinstance(discovery.get("enabled", False), bool):
+        raise ValueError("sources.discovery 必须是对象，且 enabled 必须是布尔值")
+    _positive_int(
+        discovery.get("lookback_hours", 48), "sources.discovery.lookback_hours", maximum=168,
+    )
+    for key in ("dev_limit", "product_hunt_limit", "hf_model_limit", "release_limit"):
+        _positive_int(discovery.get(key, 5), f"sources.discovery.{key}", maximum=12)
+    for key, pattern, cap in (
+        ("dev_tags", r"[a-z0-9_-]{1,32}", 5),
+        ("release_repos", r"[A-Za-z0-9_-]+/[A-Za-z0-9_.-]+", 12),
+    ):
+        values = discovery.get(key, [])
+        if not isinstance(values, list) or len(values) > cap or any(
+            not isinstance(value, str) or not re.fullmatch(pattern, value) for value in values
+        ) or len({value.casefold() for value in values}) != len(values):
+            raise ValueError(f"sources.discovery.{key} 包含无效或重复的条目，最多 {cap} 个")
 
     hackernews = sources.get("hackernews", {})
     if isinstance(hackernews, dict):
@@ -374,6 +399,7 @@ def validate_config(cfg: dict) -> None:
         if not isinstance(site.get("fetch_content", False), bool):
             raise ValueError(f"{path}.fetch_content 必须是布尔值")
         _positive_int(site.get("max_items", 8), f"{path}.max_items", maximum=30)
+        _positive_int(site.get("min_parsed_items", 1), f"{path}.min_parsed_items", maximum=100)
 
     collection_workers = cfg.get("collection_workers", 5)
     _positive_int(collection_workers, "collection_workers", maximum=20)

@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>大模型每日早报 · 历史归档</title>
+{% if show_feed %}<link rel="alternate" type="application/rss+xml" title="大模型每日早报" href="feed.xml">{% endif %}
 <style>
   :root { --primary:#5b5bd6; --text:#1d2433; --soft:#657086; --border:#e5e7ef; --bg:#f5f6fa; }
   * { box-sizing:border-box; }
@@ -32,6 +33,7 @@
   </div>
   <div class="content">
     <a class="back" href="index.html">← 返回最新早报</a>
+    {% if show_feed %}<a class="back" href="feed.xml">RSS 订阅</a>{% endif %}
     <div class="reports">
       {% for report_date in report_dates %}
       <a class="report" href="{{ report_date }}.html"><span>{{ report_date }}</span><span class="arrow">查看 →</span></a>

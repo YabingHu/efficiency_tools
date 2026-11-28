@@ -113,6 +113,34 @@ def test_source_health_counts_editions_and_resets_on_valid_empty(cfg, tmp_path, 
     assert write(day + timedelta(days=1), "empty")[name]["consecutive_failures"] == 0
 
 
+def test_source_funnel_counts_zero_responses_and_editorial_losses(cfg, tmp_path, monkeypatch):
+    summary = tmp_path / "step-summary.md"
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
+    start = date(2026, 11, 1)
+    item = NewsItem("dev:1", "community", "LLM detail", "https://dev.to/a/b", "DEV Community",
+                    text="A developer compared two evaluation methods for a language model.")
+    item.meta["selection_stage"] = "section_limit"
+    for offset in range(3):
+        diagnostics = {"source_status": {
+            "x_twscrape": {"status": "empty", "received_items": 0},
+            "discovery": {"sites": {"DEV Community": {"status": "ok", "received_items": 12}}},
+        }}
+        write_editorial_log(
+            cfg, start + timedelta(days=offset), diagnostics, [item], [], [],
+            live=True, success=True, eligible=[item],
+        )
+    funnel = diagnostics["source_funnel"]
+    assert funnel["DEV Community"]["received"] == 12
+    assert funnel["DEV Community"]["with_body"] == 1
+    assert funnel["DEV Community"]["qualified"] == 1
+    assert funnel["DEV Community"]["published"] == 0
+    assert funnel["DEV Community"]["dropped"] == {"section_limit": 1}
+    assert funnel["X"]["last_nonempty"] is None
+    assert funnel["X"]["last_successful_fetch"] == "2026-11-03"
+    assert funnel["X"]["consecutive_zero_results"] == 3
+    assert "X · 连续 3 期返回零条" in summary.read_text(encoding="utf-8")
+
+
 def test_main_logs_final_selection_and_renders_followup(monkeypatch, cfg):
     today = datetime.now(ZoneInfo(cfg["timezone"])).date()
     yesterday = today - timedelta(days=1)

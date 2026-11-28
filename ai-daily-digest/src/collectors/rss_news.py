@@ -4,12 +4,14 @@ import logging
 import re
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import UTC, datetime, timedelta
+from time import perf_counter
 from urllib.parse import urlsplit
 
 import feedparser
 from bs4 import BeautifulSoup
 
 from ..content_extractor import extract_text_from_url
+from ..editorial import has_community_ai_context
 from ..http_client import get as http_get
 from ..models import NewsItem
 from ..utils import report_end_utc, safe_http_url
@@ -66,7 +68,7 @@ def collect(cfg: dict, today) -> list[NewsItem]:
             feed = feedparser.parse(resp.content)
         except Exception as e:
             log.warning("RSS [%s] 拉取失败: %s", name, e)
-            return name, [], {"status": "failed"}
+            return name, [], {"status": "failed", "error_type": type(e).__name__}
 
         if not feed.entries:
             is_feed = bool(getattr(feed, "version", "")) and not getattr(feed, "bozo", False)
@@ -80,9 +82,13 @@ def collect(cfg: dict, today) -> list[NewsItem]:
         if newest is None:
             log.warning("RSS [%s] 缺少可用发布时间，跳过以避免陈旧内容", name)
             return name, [], {"status": "undated"}
-        if as_of - newest > max_staleness:
+        counts = {"received_items": len(feed.entries), "latest_published_at": newest.isoformat()}
+        staleness = timedelta(hours=feed_cfg["max_staleness_hours"]) if (
+            "max_staleness_hours" in feed_cfg
+        ) else max_staleness
+        if as_of - newest > staleness:
             log.warning("RSS [%s] 最新内容已陈旧 %s，跳过", name, as_of - newest)
-            return name, [], {"status": "stale"}
+            return name, [], {"status": "stale", **counts}
         cutoff = newest - lookback
 
         feed_items = []
@@ -100,6 +106,8 @@ def collect(cfg: dict, today) -> list[NewsItem]:
                 # 部分源（如 BAAI link 的公众号镜像）条目无标题，取正文首句
                 title = re.split(r"(?<=[。！？!?])", text, maxsplit=1)[0][:80]
             if not link or not title:
+                continue
+            if feed_cfg.get("ai_only") and not has_community_ai_context(title, text):
                 continue
             article_link = _article_link(entry)
             meta = {"published": ts.isoformat(), "first_party": feed_cfg.get("first_party", False)}
@@ -147,7 +155,7 @@ def collect(cfg: dict, today) -> list[NewsItem]:
             workers = min(src_cfg.get("content_workers", 3), len(targets))
             with ThreadPoolExecutor(max_workers=workers) as pool:
                 succeeded = sum(pool.map(enrich, targets))
-        status = {"status": "ok" if feed_items else "empty", "received": len(feed_items),
+        status = {"status": "ok" if feed_items else "empty", "received": len(feed_items), **counts,
                   "content_fetch": {"attempted": len(targets), "succeeded": succeeded},
                   "rss_only_links": sum(
                       item.meta.get("link_status") == "rss_only" for item in feed_items
@@ -160,8 +168,13 @@ def collect(cfg: dict, today) -> list[NewsItem]:
     workers = min(src_cfg.get("workers", 6), max(1, len(feeds)))
     results = {}
     feed_statuses = {}
+    def timed_fetch(feed_cfg):
+        started = perf_counter()
+        name, feed_items, status = _collect_feed(feed_cfg)
+        return name, feed_items, {**status, "duration_ms": round((perf_counter() - started) * 1000)}
+
     with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="rss") as pool:
-        futures = [pool.submit(_collect_feed, feed_cfg) for feed_cfg in feeds]
+        futures = [pool.submit(timed_fetch, feed_cfg) for feed_cfg in feeds]
         for future in as_completed(futures):
             name, feed_items, status = future.result()
             results[name] = feed_items
