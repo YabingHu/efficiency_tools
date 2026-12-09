@@ -162,7 +162,7 @@ powershell -ExecutionPolicy Bypass -File scripts\register_task.ps1 -Time 08:00
 
 ## GitHub Actions 云端定时任务
 
-仓库根目录的 `.github/workflows/ai-daily-digest.yml` 会在每天北京时间 08:00
+仓库根目录的 `.github/workflows/ai-daily-digest.yml` 会在每天北京时间 07:20
 自动运行，也支持在 Actions 页面手动触发。任务安装锁定依赖、生成日报，并把
 `output/` 发布到 GitHub Pages，因此本机休眠或关机不会影响执行。固定主页始终
 显示最新一期；`archive.html` 提供历史入口，云端会滚动保留最近 31 天的日报。
@@ -195,7 +195,26 @@ Secrets 后，可在 Actions → AI Daily Digest → Run workflow 手动验证�
 则需检查登录会话或云端网络。失败不会阻止其他来源生成日报。
 
 日报页面可以公开访问，但 API key 只在 Actions 运行时注入，不会进入仓库或
-Pages 产物。GitHub 的定时任务可能因平台负载延迟几分钟；也可随时手动运行。
+Pages 产物。GitHub 的定时触发可能延迟数小时，也可随时手动运行。
+
+### 独立定时触发
+
+`ops/digest-scheduler/` 包含 Cloudflare Worker，在北京时间 07:20（UTC 23:20）
+调用 GitHub 的 `workflow_dispatch` 接口。GitHub 自带定时仍可兜底。两条定时路径
+共用工作流的并发控制，发现当天的 Pages 早报已发布就跳过构建。手动补跑默认重新生成。
+
+部署时，为 `YabingHu/efficiency_tools` 创建仅限该仓库、带 `Actions: Read and write`
+权限的 GitHub fine-grained token。从 `ops/digest-scheduler/` 执行以下命令，
+在交互提示中粘贴 token。每次轮换 token 时也用同一条 `secret put` 命令。
+
+```sh
+npx wrangler login
+npx wrangler deploy
+npx wrangler secret put GH_DIGEST_DISPATCH_TOKEN
+```
+
+可在 Cloudflare Worker 的 Cron Triggers 页面确认 23:20 UTC 的触发配置，
+并在运行日志里核对 GitHub 接收的运行编号。
 
 ## 中文作者订阅
 

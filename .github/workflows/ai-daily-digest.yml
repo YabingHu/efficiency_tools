@@ -7,15 +7,17 @@ on:
       - ".github/workflows/ai-daily-digest.yml"
       - "ai-daily-digest/**"
   schedule:
-    # 北京时间 07:20（UTC 23:20）。避开整点和 UTC 零点这两个 GitHub 定时任务
-    # 高峰：原本的 08:00 北京时间正好是 UTC 00:00，实测排队延迟约 2 小时。
-    # 提前 40 分钟触发，留出排队缓冲，让日报在 08:00 前后可用。
+    # 北京时间 07:20。保留 GitHub 定时触发作为外部定时器的兜底。
     - cron: "20 7 * * *"
       timezone: Asia/Shanghai
   workflow_dispatch:
     inputs:
       cn_source_check_only:
         description: "只检查中文作者采集，不调用 LLM 或发布 Pages"
+        type: boolean
+        default: false
+      scheduled_run:
+        description: "定时运行，当天早报已发布时跳过"
         type: boolean
         default: false
 
@@ -55,8 +57,42 @@ jobs:
           CN_BROWSER_STATE: ${{ secrets.CN_BROWSER_STATE }}
         run: python -m src.cn_sources_setup --check
 
-  build:
+  check_published:
     if: github.event_name != 'workflow_dispatch' || !inputs.cn_source_check_only
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    outputs:
+      should_build: ${{ steps.check.outputs.should_build }}
+    steps:
+      - name: Check whether today's digest is already published
+        id: check
+        shell: bash
+        env:
+          SCHEDULED_RUN: ${{ github.event_name == 'schedule' || inputs.scheduled_run == true }}
+        run: |
+          if [[ "$SCHEDULED_RUN" == "true" ]]; then
+            report_date=$(TZ=Asia/Shanghai date +%F)
+            report_url="https://yabinghu.github.io/efficiency_tools/${report_date}.html"
+            if status=$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' \
+              --max-time 10 --retry 2 --retry-max-time 30 --header 'Cache-Control: no-cache' \
+              "${report_url}?run=${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"); then
+              if [[ "$status" == "200" ]]; then
+                echo "Digest for ${report_date} is already published."
+                echo "should_build=false" >> "$GITHUB_OUTPUT"
+                exit 0
+              fi
+              if [[ "$status" != "404" ]]; then
+                echo "::warning::Pages returned HTTP ${status}. Continuing with the digest build."
+              fi
+            else
+              echo "::warning::Could not check GitHub Pages. Continuing with the digest build."
+            fi
+          fi
+          echo "should_build=true" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: check_published
+    if: needs.check_published.outputs.should_build == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     defaults:
