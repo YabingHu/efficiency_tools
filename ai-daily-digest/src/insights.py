@@ -9,10 +9,13 @@ from pathlib import Path
 from .models import NewsItem
 
 TOPICS = {
-    "编程助手": r"claude code|codex\b|gemini cli|copilot|coding agents?|编程助手|编程智能体",
+    "编程助手": (r"(?<![a-z0-9])(?:claude[- ]code|codex|gemini[- ]cli|copilot|coding agents?)"
+                 r"(?![a-z0-9])|编程助手|编程智能体"),
     "桌面与浏览器操作": (r"computer use|browser agents?|gui agents?|操作电脑|桌面智能体"
                       r"|浏览器智能体"),
-    "推理加速": r"kv[- ]cache|speculative decoding|quantization|推理加速|量化|投机解码|vllm|sglang",
+    "推理优化": (r"kv[- ]cache|speculative decoding|quantization|推理加速|量化|投机解码"
+                 r"|prefix cache"),
+    "推理框架": r"(?<![a-z0-9])(?:vllm|sglang)(?![a-z0-9])",
     "智能体协作": r"multi[- ]?agent|agent teams?|多智能体|多代理协作",
     "上下文与记忆": r"long[- ]context|context window|agent memory|长上下文|上下文窗口|智能体记忆",
     "视觉生成": (r"video (?:generation|diffusion)|image (?:generation|editing)"
@@ -56,7 +59,7 @@ def build_insights(history: Path, day: date, published: list[NewsItem]) -> list[
     current, prior = defaultdict(list), defaultdict(list)
     editions = 0
     today = [{"id": i.id, "title": i.title, "source": i.source, "section": i.section,
-              "event_key": i.meta.get("event_key"),
+              "event_key": i.meta.get("event_key"), "quality_score": i.meta.get("quality_score"),
               "headline": None if i.meta.get("claim_warning") else i.meta.get("headline_zh")}
              for i in published]
     for offset in range(14):
@@ -74,10 +77,12 @@ def build_insights(history: Path, day: date, published: list[NewsItem]) -> list[
                 if any(match["key"] == key for match in bucket[topic]):
                     continue
                 path = f"{when}.html" if offset else ""
+                headline = row.get("headline")
+                score = row.get("quality_score")
                 bucket[topic].append({
                     "date": when, "source": row["source"], "key": key,
-                    "title": (row.get("headline") or row["title"])
-                    if isinstance(row.get("headline"), str) else row["title"],
+                    "title": headline if isinstance(headline, str) and headline else row["title"],
+                    "quality": score if isinstance(score, (float, int)) else 0,
                     "href": f"{path}#{article_id(row['id'])}",
                     "lane": LANES.get(str(row.get("section")), "论文"),
                 })
@@ -89,10 +94,10 @@ def build_insights(history: Path, day: date, published: list[NewsItem]) -> list[
         sources = {m["source"] for m in matches}
         if len(matches) < 3 or day not in days or len(days) < 2 or len(sources) < 2:
             continue
-        first = matches[0]
+        first = max((m for m in matches if m["date"] == day), key=lambda m: m["quality"])
         older = [m for m in matches if m["date"] != day]
         previous = max(older, key=lambda m: (m["source"] != first["source"],
-                                             m["lane"] != first["lane"]))
+                                             m["lane"] != first["lane"], m["quality"]))
         lanes = Counter(m["lane"] for m in matches)
         insights.append({
             "topic": topic, "days": len(days), "count": len(matches), "sources": len(sources),

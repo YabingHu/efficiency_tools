@@ -8,7 +8,7 @@ from bs4 import BeautifulSoup
 from src.claims import unsupported_claim
 from src.collectors import discovery, rss_news
 from src.editorial import collapse_translated_reports
-from src.insights import article_id, build_insights
+from src.insights import PATTERNS, article_id, build_insights
 from src.main import collapse_cross_source
 from src.models import NewsItem
 from src.renderer import must_read_items, render, selected_items, write_json
@@ -101,6 +101,14 @@ def test_pr_follow_up_once_per_transition(cfg, tmp_path):
     assert ledger.filter_unseen([merged], tomorrow + timedelta(days=1)) == []
     page = render(cfg, [merged], [], datetime(2026, 12, 16)).read_text(encoding="utf8")
     assert "重点事件追踪" in page and "PR 已合并" in page and "2026-12-15.html" in page
+
+
+def test_trends_disambiguate_repo_names_from_topics():
+    assert not PATTERNS["编程助手"].search("CopilotKit/OpenBot")
+    assert PATTERNS["编程助手"].search("anthropics/claude-code #12")
+    assert PATTERNS["编程助手"].search("Codex更新")
+    assert not PATTERNS["推理优化"].search("vllm-project/vllm #12 · update dependencies")
+    assert PATTERNS["推理优化"].search("vLLM prefix cache")
 
 
 def test_trends_only_use_published_distinct_events_and_complete_comparison(cfg, tmp_path):
