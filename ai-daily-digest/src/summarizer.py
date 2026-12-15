@@ -60,7 +60,9 @@ BATCH_PROMPT = """你是一名 AI 领域资讯编辑，为《大模型每日早�
    缺少对比或验证时不得写成已证实的效果，不得把旧 README 功能误写为本次 Release 新增。
    section 为 community（海外社区）时，改为 1~2 句、约 40~90 字的简体中文速读，
    只说核心消息或讨论的问题；不要复制英文段落、互动数、标签或链接，不补充缺失的结论。
-   section 为 community_cn（中文开发者订阅）时，用 2~3 句交代作者讨论的问题、主要观点或经验。
+   section 为 community_cn 或 reading 时，用 2~3 句交代作者讨论的问题、主要观点或经验。
+   section 为 tools 时，明确区分用户反馈、待审 PR、已合并代码、正式发布。反馈须归因于报告者，
+   不得把未合并的提案说成产品计划，也不能把已合并代码说成已发布。说明对使用者的具体影响。
    对观点和预测在摘要、速读和标题中保留作者归因。对实测内容，只写原文提供的做法、结果及条件。
    Product Hunt 的条目描述产品功能并归因给发布者。只有原文明确提供首次发布日期时，才写首次发布。
    Hugging Face Hub 的条目说明模型仓库与模型卡提供的信息。用原文明确列出的许可和使用条件。
@@ -340,6 +342,8 @@ class Summarizer:
             material["community_summary_version"] = COMMUNITY_SUMMARY_VERSION
         if item.section == "community_cn":
             material["chinese_community_summary_version"] = CHINESE_COMMUNITY_SUMMARY_VERSION
+        if item.section in {"tools", "reading"}:
+            material["section"] = item.section
         encoded = json.dumps(material, ensure_ascii=False, sort_keys=True).encode("utf-8")
         return hashlib.sha256(encoded).hexdigest()
 

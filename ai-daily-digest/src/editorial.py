@@ -72,6 +72,8 @@ LOW_SIGNAL_PATTERNS = (
 )
 
 SECTION_BASE = {
+    "tools": 24,
+    "reading": 20,
     "papers": 24,
     "arxiv": 20,
     "eval": 22,
@@ -155,7 +157,7 @@ def score_item_quality(item: NewsItem) -> float:
         score -= 12
         reasons.append("素材偏短")
 
-    if _contains_any(text, AI_TERMS):
+    if item.meta.get("activity_kind") or _contains_any(text, AI_TERMS):
         score += 8
         reasons.append("AI 相关性强")
     else:
@@ -260,6 +262,18 @@ def quality_sort_key(item: NewsItem) -> tuple[float, int, float]:
     )
 
 
+def prioritize_tools(items: list[NewsItem]) -> list[NewsItem]:
+    """Retain quality order within a stage and cover each repository before repeating."""
+    priority = {"正式发布": 0, "PR 已合并": 1}
+    repos = set()
+    first, rest = [], []
+    for item in sorted(items, key=lambda i: priority.get(i.meta.get("activity_kind"), 2)):
+        repo = item.meta.get("repo")
+        (rest if repo in repos else first).append(item)
+        repos.add(repo)
+    return first + rest
+
+
 def topic_tags(item: NewsItem) -> list[str]:
     text = _haystack(item)
     tags = []
@@ -339,6 +353,40 @@ def near_duplicate_similarity(left: NewsItem, right: NewsItem) -> float:
     return len(overlap) / len(left_terms | right_terms)
 
 
+def collapse_translated_reports(items: list[NewsItem]) -> list[NewsItem]:
+    """Use grounded Chinese summaries to match reports with very different original wording."""
+    kept = []
+    indexed = defaultdict(list)
+    for item in sorted(items, key=_near_duplicate_rank, reverse=True):
+        kept.append(item)
+        if (item.section not in {"industry", "media", "community", "community_cn", "reading"}
+                or item.meta.get("event_key") or item.meta.get("coverage_note")
+                or item.meta.get("grounding_status") != "verified"
+                or item.meta.get("summary_status") != "generated"):
+            continue
+        # The model cannot supply the shared subject or override conflicting versions.
+        names = set(re.findall(r"[A-Za-z][A-Za-z0-9-]{4,}", item.title.casefold()))
+        names -= {"about", "their", "these", "model", "models", "agent", "agents", "using",
+                  "introducing", "release", "released", "launches", "announces", "after"}
+        versions = tuple(re.findall(r"\d+(?:\.\d+)*", item.title))
+        terms = _significant_terms(item.summary_zh)
+        if not names or len(terms) < 16:
+            continue
+        match = next((
+            previous for previous, subjects, words in indexed[versions]
+            if previous.source != item.source and names & subjects
+            and len(terms & words) / len(terms | words) >= 0.62
+        ), None)
+        if match is None:
+            indexed[versions].append((item, names, terms))
+        else:
+            merge_event_sources(match, item)
+            item.meta.update(selection_stage="merged_event", merged_into=id(match))
+            kept.pop()
+    selected = {id(item) for item in kept}
+    return [item for item in items if id(item) in selected]
+
+
 def _near_duplicate_rank(item: NewsItem) -> tuple[bool, float, int, float, int]:
     quality = item.meta.get("quality_score")
     quality_score = float(quality) if quality is not None else -1.0
@@ -365,6 +413,7 @@ def collapse_near_duplicates(items: list[NewsItem], *, similarity: float = 0.6) 
                     (event_key and event_key == existing.meta.get("event_key"))
                     or (
                         not (event_key or existing.meta.get("event_key"))
+                        and "tools" not in {item.section, existing.section}
                         and item.section != existing.section
                         and near_duplicate_similarity(item, existing) >= similarity
                     )
@@ -377,8 +426,7 @@ def collapse_near_duplicates(items: list[NewsItem], *, similarity: float = 0.6) 
             continue
         existing = kept[duplicate_index]
         lead, other = sorted((existing, item), key=_near_duplicate_rank, reverse=True)
-        if lead.meta.get("event_key") and lead.meta["event_key"] == other.meta.get("event_key"):
-            merge_event_sources(lead, other)
+        merge_event_sources(lead, other)
         other.meta.update(selection_stage="merged_event", merged_into=id(lead))
         kept[duplicate_index] = lead
     return kept

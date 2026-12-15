@@ -97,15 +97,18 @@ def collect(cfg: dict, today) -> list[NewsItem]:
                 continue
             link = safe_http_url(getattr(entry, "link", ""))
             raw = getattr(entry, "summary", "") or ""
-            if not raw:
-                raw = " ".join(part.get("value", "") for part in
-                               (getattr(entry, "content", []) or []) if isinstance(part, dict))
+            if not raw or section == "reading":
+                content = " ".join(part.get("value", "") for part in
+                                   (getattr(entry, "content", []) or []) if isinstance(part, dict))
+                raw = content or raw
             text = " ".join(BeautifulSoup(raw, "html.parser").get_text(" ", strip=True).split())
             title = " ".join(getattr(entry, "title", "").split())
             if not title and text:
                 # 部分源（如 BAAI link 的公众号镜像）条目无标题，取正文首句
                 title = re.split(r"(?<=[。！？!?])", text, maxsplit=1)[0][:80]
             if not link or not title:
+                continue
+            if section == "reading" and (len(text) < 300 or as_of - ts > staleness):
                 continue
             if feed_cfg.get("ai_only") and not has_community_ai_context(title, text):
                 continue
@@ -129,7 +132,7 @@ def collect(cfg: dict, today) -> list[NewsItem]:
                 title=title,
                 url=link,
                 source=name,
-                text=text[:4000 if section == "media" else 1000],
+                text=text[:4000 if section in {"media", "reading"} else 1000],
                 meta=meta,
             ))
             if len(feed_items) >= max_items:

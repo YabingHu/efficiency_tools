@@ -152,6 +152,30 @@ python -m src.selection_replay --directory history/selection-replay --stage post
 本地生成日报后运行 `python -m src.history` 即可生成同一份 RSS。
 公开站点通过首页和归档页上的「RSS 订阅」访问。
 
+### 事件聚合、趋势和开发工具追踪
+
+开启 `dedup.cross_source.enabled` 时，选稿会优先保留官方发布。除了已有的版本号匹配，
+系统还能识别「Meet Skydive」和「推出 Skydive」这类同名新品发布。摘要后再检查跨来源
+报道，要求原始标题有共同的英文关键词、数字一致、中文摘要有原文引文且用词高度重合。
+卡片最多保留 4 个相关链接和 2 条标明出处的原文节选。补充信息不会进入官方摘要。
+「今日必读」额外对照素材检查标题和速读中的数字、部分单位、直接引语和发布预告。
+匹配失败时保留正文并提示待核对。该检查无法判断所有实验条件或验证来源本身是否属实。
+
+「趋势洞察」读取 `history/editorial/` 中有配套归档页的已刊记录，按标题关键词归类。
+近 7 天同一主题至少有 3 条不同事件、覆盖 2 个来源和 2 天且包含本期时才显示，
+最多列 3 个主题和各自的当日、历史原文入口。连续 14 天资料齐全时显示与前 7 天的条数差。
+条数只衡量本报覆盖情况。主题词维护在 `src/insights.py`。有新增里程碑或已跟踪的 PR
+合并时，「重点事件追踪」提供上期和本期入口。
+
+「AI 开发工具追踪」复用 `sources.discovery.release_repos`。每个仓库额外读取最近更新的
+最多 100 条 Issue 和 PR，默认回看 48 小时，分别选取一条已合并 PR、待合并 PR 和开放
+Issue。后两者分别要求评论与赞数之和至少为 1 和 3，已关闭但未合并的 PR 不刊出。
+处于不同阶段的稿件分开标注，优先展示 Release 和已合并 PR，并兼顾不同项目。
+关闭 `sections.tools.enabled` 后停止请求 Issue 和 PR，Release 仍可进入 GitHub 热榜。
+「技术博客与深度阅读」从 `sources.rss.feeds` 中 `section: reading` 的订阅源优先读取
+全文，过滤篇幅不足 300 字符的稿件。关闭 `sections.reading.enabled` 即可停用。
+论文专题和切换入口保留在各资讯板块之后。
+
 ## Windows 定时任务
 
 ```powershell

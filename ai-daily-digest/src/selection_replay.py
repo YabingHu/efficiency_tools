@@ -13,7 +13,8 @@ from .models import NewsItem
 from .utils import safe_http_url
 
 STAGES = ("pre_llm", "post_llm")
-SCORING_META = ("comments", "engagement_percentile", "grounding_status", "stars_today")
+SCORING_META = ("comments", "engagement_percentile", "grounding_status", "stars_today",
+                "activity_kind")
 
 
 def snapshot(items, kept):

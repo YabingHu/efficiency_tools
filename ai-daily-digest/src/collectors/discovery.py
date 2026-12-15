@@ -203,9 +203,58 @@ def _release_source(cfg, repo, window):
         items.append(NewsItem(
             f"gh-release:{repo}:{tag}", "github", title, url, f"GitHub Releases · {repo}",
             text=f"{repo} 的 LLM 工具版本更新。\n\n{body[:5000]}",
-            meta={"published_at": stamp.isoformat(), "first_party": True},
+            meta={"published_at": stamp.isoformat(), "first_party": True,
+                  "repo": repo, "activity_kind": "正式发布"},
         ))
     return items, len(rows), None
+
+
+def _activity_source(cfg, repo, window):
+    """GitHub's issues list includes PRs. A closed PR alone is not evidence of a merge."""
+    rows = _json_list(
+        cfg, f"https://api.github.com/repos/{repo}/issues", state="all",
+        sort="updated", direction="desc", since=window[0].isoformat(), per_page=100,
+    )
+    best = {}
+    for row in rows:
+        stamp = _stamp(row.get("updated_at"))
+        number = row.get("number")
+        author = row.get("user") or {}
+        title = " ".join(str(row.get("title") or "").split())
+        body = re.sub(r"<!--.*?-->", "", str(row.get("body") or ""), flags=re.S).strip()
+        if (not _is_recent(stamp, window) or type(number) is not int or number <= 0
+                or not title or len(body) < 80 or author.get("type") == "Bot"
+                or row.get("draft") or re.match(r"^(?:chore|docs|ci|deps)(?:\(|:)", title, re.I)):
+            continue
+        comments = row.get("comments") or 0
+        votes = (row.get("reactions") or {}).get("+1", 0)
+        if type(comments) is not int or type(votes) is not int:
+            continue
+        score = comments + votes
+        is_pr = "pull_request" in row
+        merged = _stamp((row.get("pull_request") or {}).get("merged_at"))
+        if is_pr and _is_recent(merged, window):
+            kind, stamp = "PR 已合并", merged
+        elif row.get("state") == "open" and not merged:
+            if score < (1 if is_pr else 3):
+                continue
+            kind = "PR 待合并" if is_pr else "Issue 反馈"
+        else:
+            continue
+        path = "pull" if is_pr else "issues"
+        url = f"https://github.com/{repo}/{path}/{number}"
+        if row.get("html_url", "").casefold() != url.casefold():
+            continue
+        rank = score, stamp
+        if kind in best and best[kind][0] >= rank:
+            continue
+        best[kind] = rank, NewsItem(
+            f"gh-activity:{repo}:{number}", "tools", f"{repo} #{number} · {title}",
+            url, f"GitHub 动态 · {repo}", text=f"{kind} · {repo} #{number}\n{body[:3000]}",
+            score=score, meta={"repo": repo, "activity_kind": kind, "comments": comments,
+                               "activity_at": stamp.isoformat()},
+        )
+    return [item for _, item in best.values()], len(rows), None
 
 
 def collect(cfg, today):
@@ -221,9 +270,14 @@ def collect(cfg, today):
         ("Hugging Face Hub", "industry", _hf_models,
          (cfg, settings, window, settings.get("hf_model_limit", 4))),
     ]
-    sources.extend((f"GitHub Releases · {repo}", "github", _release_source, (cfg, repo, window))
-                   for repo in settings.get("release_repos", []))
     enabled = cfg["sections"]
+    track = "tools" in enabled and enabled["tools"].get("enabled", True)
+    for repo in settings.get("release_repos", []):
+        sources.append((f"GitHub Releases · {repo}", "tools" if track else "github",
+                        _release_source, (cfg, repo, window)))
+        if track:
+            sources.append((f"GitHub 动态 · {repo}", "tools", _activity_source,
+                            (cfg, repo, window)))
 
     def run(source):
         name, section, fetch, args = source
@@ -232,6 +286,8 @@ def collect(cfg, today):
         started = perf_counter()
         try:
             found, received, state = fetch(*args)
+            for item in found:
+                item.section = section
             return name, found, {
                 "status": state or ("ok" if found else "empty"), "section": section,
                 "received_items": received, "duration_ms": round((perf_counter() - started) * 1000),

@@ -1,5 +1,4 @@
 """Jinja2 渲染 HTML 早报。"""
-import hashlib
 import json
 import logging
 import os
@@ -15,7 +14,15 @@ from zoneinfo import ZoneInfo
 from bs4 import BeautifulSoup
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
-from .editorial import LOW_SIGNAL_PATTERNS, has_sufficient_source, quality_sort_key, topic_tags
+from .claims import unsupported_claim
+from .editorial import (
+    LOW_SIGNAL_PATTERNS,
+    has_sufficient_source,
+    prioritize_tools,
+    quality_sort_key,
+    topic_tags,
+)
+from .insights import article_id, build_insights
 from .models import NewsItem
 from .topics import ROUTABLE_SECTIONS, paper_topic_sections
 from .utils import canonical_url, safe_http_url, take_with_source_limit
@@ -123,6 +130,8 @@ def _section_entries(cfg: dict, sec_cfg: dict, items: list[NewsItem]) -> list[Ne
     for item in sec_items:
         item.meta["topic_tags"] = topic_tags(item)
     limit = sec_cfg.get("limit", 8)
+    if sec_items and sec_items[0].section == "tools":
+        sec_items = prioritize_tools(sec_items)
     max_per_source = sec_cfg.get("max_per_source")
     if max_per_source:
         sec_items = take_with_source_limit(sec_items, limit, max_per_source)
@@ -219,6 +228,9 @@ def must_read_items(cfg: dict, items: list[NewsItem], limit: int = 5) -> list[Ne
             or not _must_read_source(item)
         ):
             continue
+        if reason := unsupported_claim(item, _must_read_brief(item)):
+            item.meta["claim_warning"] = reason
+            continue
         url = canonical_url(item.url)
         event = item.meta.get("event_key")
         if item.id in seen or url in seen or (event and event in seen_events):
@@ -246,7 +258,7 @@ def render(cfg: dict, items: list[NewsItem], overview: list[str],
     template = env.get_template("report.html.j2")
     # 保留旧调用参数兼容历史工具，但不再渲染无文章绑定的要点和主线。
     for item in items:
-        item.meta["article_id"] = "article-" + hashlib.sha256(item.id.encode()).hexdigest()[:16]
+        item.meta["article_id"] = article_id(item.id)
         item.meta["reading_url"] = (
             "#rss-full-" + item.meta["article_id"]
             if item.meta.get("link_status") == "rss_only" else item.url
@@ -294,11 +306,18 @@ def render(cfg: dict, items: list[NewsItem], overview: list[str],
         if section["entries"]:
             sections.append(section)
 
+    order = ["industry", "tools", "github", "media", "community", "community_cn", "reading"]
+    sections.sort(key=lambda s: order.index(s["key"]) if s["key"] in order
+                  else len(order) + int(s["key"] == "papers-group"))
+    published = [item for section in sections for item in section["entries"]]
+    insights = build_insights(Path(cfg["_root"]) / "history", report_date.date(), published)
     generated = datetime.now(ZoneInfo(cfg.get("timezone", "Asia/Shanghai")))
     html = template.render(
         date_str=report_date.strftime("%Y-%m-%d"),
         weekday=WEEKDAYS[report_date.weekday()],
         must_reads=must_reads,
+        insights=insights,
+        follow_ups=[i for i in published if i.meta.get("follow_up_date")],
         sections=sections,
         empty_sections=empty_sections,
         rejected=rejected or [],

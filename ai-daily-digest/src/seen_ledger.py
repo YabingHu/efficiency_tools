@@ -79,6 +79,13 @@ class SeenLedger:
     def _is_recent_duplicate(
         self, item: NewsItem, window_start: date, report_date: date
     ) -> bool:
+        if item.meta.get("activity_kind") == "PR 已合并":
+            opened = self._entries.get(f"open-pr:{item.id}")
+            merged = self._entries.get(f"merged-pr:{item.id}")
+            if (opened and window_start.isoformat() <= opened < report_date.isoformat()
+                    and (not merged or merged == report_date.isoformat() or merged < opened)):
+                item.meta["follow_up_date"] = opened
+                return False
         event = item.meta.get("event_key")
         if event:
             prefix = f"event:{event}|"
@@ -121,6 +128,13 @@ class SeenLedger:
         iso = report_date.isoformat()
         for item in items:
             keys = _entry_keys(item)
+            for link in item.meta.get("related_sources", [])[:4]:
+                if url := safe_http_url(link.get("url")):
+                    keys.add(f"url:{canonical_url(url)}")
+            if item.meta.get("activity_kind") == "PR 待合并":
+                keys.add(f"open-pr:{item.id}")
+            if item.meta.get("activity_kind") == "PR 已合并":
+                keys.add(f"merged-pr:{item.id}")
             if event := item.meta.get("event_key"):
                 aliases = {f"event-alias:{iso}|{event}|{key}" for key in keys}
                 milestones = {"release", *item.meta["event_milestones"]}

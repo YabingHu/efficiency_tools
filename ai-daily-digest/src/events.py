@@ -1,8 +1,8 @@
-"""Conservative event matching for versioned model and developer-tool releases."""
+"""Match named launches and versioned releases while preserving source attribution."""
 import re
 
 from .models import NewsItem
-from .utils import canonical_url
+from .utils import canonical_url, safe_http_url
 
 MODEL_FAMILIES = r"(?:gpt|claude|gemini|deepseek|qwen|kimi|llama|mistral|grok|glm)"
 MODEL = re.compile(
@@ -58,6 +58,28 @@ UNCERTAIN = re.compile(
     r"|尚未|未开放|没有|预计|计划|即将|将会|传闻|是否|还未|将于", re.I,
 )
 OPEN_WEIGHT = re.compile(r"\bopen[- ]weights?\b", re.I)
+NAMED_LAUNCH = re.compile(
+    r"(?:(?i:\bmeet|\bintroducing|\blaunches|\bunveils|\bannounces|\breleases)"
+    r"|发布|推出|上线)\s*[:：]?\s*[「“\"]?"
+    r"([A-Z][a-zA-Z0-9-]{4,40})(?=[」”\"：:，,。！!？?—]|\.?$|[\u4e00-\u9fff])"
+)
+GENERIC_NAMES = {
+    "openai", "anthropic", "claude", "chatgpt", "google", "gemini", "codex", "deepseek",
+    "microsoft", "apple", "nvidia", "model", "models", "agent", "agents", "github",
+    "copilot", "windows", "android", "research", "tools", "studio", "enterprise",
+}
+
+
+def _named_launch(item: NewsItem) -> str | None:
+    if item.section not in {"industry", "media", "community", "community_cn", "reading"}:
+        return None
+    matches = NAMED_LAUNCH.findall(item.title.strip())
+    if len(matches) != 1 or UNCERTAIN.search(item.title) or "?" in item.title or "？" in item.title:
+        return None
+    name = matches[0]
+    if name.casefold() in GENERIC_NAMES or name.isupper() or name.endswith("-"):
+        return None
+    return name
 
 
 def _entities(text: str) -> set[str]:
@@ -80,9 +102,13 @@ def _entities(text: str) -> set[str]:
 
 
 def annotate_event(item: NewsItem) -> None:
-    if "event_key" in item.meta:
+    if "event_key" in item.meta or item.id.startswith("gh-activity:"):
         return
     entities = _entities(item.title)
+    if not entities and (name := _named_launch(item)):
+        item.meta.update(event_key="launch:" + name.casefold(), event_subject=name,
+                         event_milestones={})
+        return
     pair = GPT_VARIANT_PAIR.search(item.title)
     joint_release = pair and pair["first"].casefold() != pair["second"].casefold()
     if not (len(entities) == 1 or (len(entities) == 2 and joint_release)):
@@ -114,6 +140,20 @@ def annotate_event(item: NewsItem) -> None:
     item.meta["event_milestones"] = milestones
 
 
+def _additional_detail(lead: NewsItem, other: NewsItem) -> str:
+    """Quote only a complete, attributable passage, never mix it into the primary source."""
+    original = " ".join(lead.text.split()).casefold()
+    passages = re.split(r"(?<=[。！？])|(?<=[.!?])\s+|\n+", other.text)
+    for passage in passages:
+        sentence = " ".join(passage.split())
+        if (22 <= len(sentence) <= 180 and sentence.casefold() not in original
+                and sentence.endswith(("。", "！", ".", "!"))
+                and re.search(r"仅限|限制|暂不|额度|实测|价格|订阅|支持|available|limit|cost|"
+                              r"subscription|tested|pricing|requires", sentence, re.I)):
+            return sentence
+    return ""
+
+
 def merge_event_sources(lead: NewsItem, other: NewsItem) -> None:
     """Keep provenance when two independently linked items describe one event."""
     lead.meta["event_milestones"] = {
@@ -122,11 +162,18 @@ def merge_event_sources(lead: NewsItem, other: NewsItem) -> None:
     }
     links = lead.meta.setdefault("related_sources", [])
     candidates = list(other.meta.get("related_sources", []))
-    if (len(other.text.strip()) >= 60 and other.meta.get("link_status") != "rss_only"
+    if ((len(other.text.strip()) >= 60 or other.meta.get("first_party"))
+            and other.meta.get("link_status") != "rss_only"
+            and (other.source != "X" or other.meta.get("public_post") is True)
             and other.source != lead.source):
-        candidates.insert(0, {"source": other.source, "url": other.url})
+        related = {"source": other.source, "url": other.url}
+        if detail := _additional_detail(lead, other):
+            related["detail"] = detail
+        candidates.insert(0, related)
     known = {canonical_url(lead.url), *(canonical_url(link["url"]) for link in links)}
     for link in candidates:
+        if not safe_http_url(link.get("url")):
+            continue
         url = canonical_url(link["url"])
         if url not in known:
             known.add(url)

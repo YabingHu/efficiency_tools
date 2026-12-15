@@ -112,6 +112,11 @@ sections:
     subtitle: "OpenAI · Anthropic · Google · Qwen · DeepSeek · Kimi 等官方动态"
     limit: 8
     max_per_source: 2  # 避免单一厂商更新密集时占满整个板块
+  tools:
+    enabled: true
+    title: "🛠️ AI 开发工具追踪"
+    subtitle: "正式发布、代码合并与社区反馈 · 合并不代表已发布"
+    limit: 8
   media:
     enabled: true
     title: "📰 中文媒体"
@@ -130,6 +135,12 @@ sections:
     subtitle: "微博与知乎作者分享的 AI 思考、技术观察和开发经验"
     limit: 3
     max_per_source: 2
+  reading:
+    enabled: true
+    title: "✍️ 技术博客与深度阅读"
+    subtitle: "开发者实测、研究解读与工程实践"
+    limit: 3
+    max_per_source: 1
 
 # 论文专题分流：标题命中关键词的 arXiv 或 HF Papers 论文归入专属板块。
 # 关键词只匹配标题（摘要里 benchmark/evaluation 太泛滥，匹配摘要会误判半数论文）。
@@ -257,6 +268,20 @@ sources:
         url: https://openai.com/news/rss.xml
         section: industry
         first_party: true
+      - name: Simon Willison
+        url: https://simonwillison.net/atom/everything/
+        section: reading
+        ai_only: true
+      - name: Sebastian Raschka
+        url: https://magazine.sebastianraschka.com/feed
+        section: reading
+        max_staleness_hours: 168
+        ai_only: true
+      - name: Interconnects
+        url: https://www.interconnects.ai/feed
+        section: reading
+        max_staleness_hours: 168
+        ai_only: true
       - name: Google AI Blog
         url: https://blog.google/technology/ai/rss/
         section: industry

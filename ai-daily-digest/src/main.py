@@ -33,8 +33,10 @@ from .config import get_api_key, load_config
 from .editorial import (
     apply_quality_scores,
     collapse_near_duplicates,
+    collapse_translated_reports,
     filter_noise_items,
     normalize_engagement,
+    prioritize_tools,
     quality_sort_key,
 )
 from .events import annotate_event, merge_event_sources
@@ -58,10 +60,10 @@ COLLECTORS = {
     "arxiv": (arxiv_papers.collect, {"arxiv"}),
     "github": (github_trending.collect, {"github"}),
     "official_updates": (official_updates.collect, {"industry"}),
-    "rss": (rss_news.collect, {"industry", "media"}),
+    "rss": (rss_news.collect, {"industry", "media", "reading"}),
     "hackernews": (hackernews.collect, {"community"}),
     "community_sources": (community_sources.collect, {"community"}),
-    "discovery": (discovery.collect, {"community", "industry", "github"}),
+    "discovery": (discovery.collect, {"community", "industry", "github", "tools"}),
     "last30days": (last30days_sources.collect, {"community", "community_cn"}),
     "cn_authors": (cn_authors.collect, {"community_cn"}),
     "x_twscrape": (x_twscrape.collect, {"community"}),
@@ -249,6 +251,8 @@ def trim_items(cfg: dict, items: list) -> list:
             )
         elif any(item.score for item in section_items):
             section_items.sort(key=lambda item: item.score, reverse=True)
+        if key == "tools":
+            section_items = prioritize_tools(section_items)
         max_per_source = sec_cfg.get("max_per_source")
         if max_per_source:
             section_items = take_with_source_limit(
@@ -403,10 +407,17 @@ def main():
     deduped = filtered
     post_quality_dropped = before_post_quality - len(deduped)
     log.info("摘要后质量过滤 %d 条（原 %d 条）", len(deduped), before_post_quality)
+    if match_events and not args.no_llm:
+        deduped = collapse_translated_reports(deduped)
 
     # 5. 渲染输出
     published = selected_items(cfg, deduped)
     must_reads = must_read_items(cfg, deduped)
+    diagnostics["editorial_checks"] = {
+        "with_related_sources": sum(bool(i.meta.get("related_sources")) for i in published),
+        "follow_ups": sum(bool(i.meta.get("follow_up_date")) for i in published),
+        "must_read_claim_warnings": sum(bool(i.meta.get("claim_warning")) for i in published),
+    }
     mark_dropped(deduped, published, "section_limit")
     out_path = render(
         cfg, deduped, [], report_date,

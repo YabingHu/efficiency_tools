@@ -71,6 +71,18 @@
     padding: 26px 30px; margin-bottom: 30px; box-shadow: var(--shadow);
   }
   .overview h2 { font-size: 16px; color: var(--primary-dark); margin-bottom: 12px; }
+  .insights { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr)); gap: 18px; }
+  .insight { min-width: 0; border-top: 1px solid var(--border); padding-top: 12px; }
+  .insight h3 { font-size: 16px; }
+  .insight p, .follow-up, .source-detail { font-size: 13px; color: var(--text-soft); overflow-wrap: anywhere; }
+  .insight p { margin: 3px 0 9px; }
+  .insight a, .follow-up a, .source-detail a { color: var(--primary-dark); text-decoration: none; }
+  .insight a { display: flex; align-items: baseline; gap: 9px; margin-top: 6px; font-size: 13px; overflow-wrap: anywhere; }
+  .insight time { flex: none; font-size: 12px; color: var(--text-soft); }
+  .insight a:hover, .follow-up a:hover, .source-detail a:hover { text-decoration: underline; }
+  .follow-up { margin-top: 8px; }
+  .source-detail { margin-top: 12px; max-width: 92ch; border-left: 3px solid #c9c7ef; padding-left: 12px; }
+  .activity { display: inline-block; margin-bottom: 8px; font-size: 13px; color: var(--primary-dark); font-weight: 650; }
   .must-read-list { list-style: none; counter-reset: must-read; }
   .must-read { position: relative; padding: 16px 0 16px 34px; border-top: 1px solid var(--border); }
   .must-read::before {
@@ -228,6 +240,9 @@
 <body>
 {% macro entry_card(item, extra=false) -%}
 <article class="card{% if extra %} is-extra{% endif %}" id="{{ item.meta.article_id }}" tabindex="-1">
+  {% if item.meta.activity_kind %}
+  <div class="activity">{{ item.meta.activity_kind }}{% if item.meta.comments is defined %} · {{ item.meta.comments }} 条评论{% endif %}</div>
+  {% endif %}
   <div class="title"><a href="{{ item.meta.reading_url }}"{% if item.meta.link_status != 'rss_only' %} target="_blank" rel="noopener"{% endif %}>{{ item.title }}</a></div>
   {% if item.meta.follow_up_changes %}
   <div class="summary">本次新增
@@ -246,15 +261,25 @@
     {% if item.meta.rss_truncated %}<p>RSS 正文较长，此处展示节选。</p>{% endif %}
   </details>
   {% endif %}
+  {% for related in (item.meta.related_sources|default([]))|selectattr("detail")|list %}
+  {% if loop.index <= 2 %}
+  <div class="source-detail"><a href="{{ related.url }}" target="_blank" rel="noopener">{{ related.source }} 原文节选 ↗</a> {{ related.detail }}</div>
+  {% endif %}
+  {% endfor %}
   <div class="footer">
     <span class="badge">{{ item.source }}</span>
+    {% if item.meta.claim_warning %}<span class="badge" title="{{ item.meta.claim_warning }}">细节待核对</span>{% endif %}
+    {% if item.id.startswith('arxiv:') %}<span class="badge">论文自述</span>
+    {% elif item.meta.first_party and not item.meta.activity_kind %}<span class="badge">官方来源</span>
+    {% elif item.section in ['community_cn', 'community', 'reading'] %}<span class="badge">作者观点</span>
+    {% endif %}
     {% if item.meta.coverage_note %}
     <span class="badge" title="{{ item.meta.coverage_note }}">补充报道{% if item.meta.short_source %} · 资料简短{% endif %}</span>
     {% endif %}
     {% if item.meta.follow_up_date %}
     <a class="discussion-link" href="{{ item.meta.follow_up_date }}.html">上一期报道</a>
     {% endif %}
-    {% for related in (item.meta.related_sources|default([]))[:1] %}
+    {% for related in (item.meta.related_sources|default([]))[:4] %}
     <a class="discussion-link" href="{{ related.url }}" target="_blank" rel="noopener">相关报道 · {{ related.source }}</a>
     {% endfor %}
     {% for tag in item.meta.topic_tags|default([]) %}<span class="badge tag">{{ tag }}</span>{% endfor %}
@@ -304,6 +329,35 @@
       </li>
       {% endfor %}
     </ol>
+  </div>
+  {% endif %}
+
+  {% if insights %}
+  <div class="overview" aria-labelledby="insights-heading">
+    <h2 id="insights-heading">📈 趋势洞察 · 近 7 天早报选题</h2>
+    <div class="insights">
+      {% for insight in insights %}
+      <div class="insight">
+        <h3>{{ insight.topic }}</h3>
+        <p>{{ insight.breakdown }}</p>
+        <p>{{ insight.days }} 天共 {{ insight.count }} 条 · {{ insight.sources }} 个来源{% if insight.change is not none %} · 较前 7 天{% if insight.change == 0 %}持平{% else %}{{ "增加" if insight.change > 0 else "减少" }} {{ insight.change|abs }} 条{% endif %}{% endif %}</p>
+        {% for story in insight.evidence %}
+        <a href="{{ story.href }}"><time datetime="{{ story.date }}">{{ story.date.strftime('%m/%d') }}</time><span>{{ story.title|truncate(65, true) }}</span></a>
+        {% endfor %}
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+  {% endif %}
+  {% if follow_ups %}
+  <div class="overview" aria-labelledby="follow-heading">
+    <h2 id="follow-heading">🔍 重点事件追踪</h2>
+    {% for item in follow_ups %}
+    <p class="follow-up"><a href="{{ item.meta.follow_up_date }}.html">{{ item.meta.follow_up_date }} 上期</a>
+      → <a href="#{{ item.meta.article_id }}">{{ item.meta.event_subject or item.title }}</a>
+      · {% if item.meta.follow_up_changes %}{{ item.meta.follow_up_changes|map(attribute="label")|join("、") }}{% else %}{{ item.meta.activity_kind }}{% endif %}
+    </p>
+    {% endfor %}
   </div>
   {% endif %}
 
@@ -474,7 +528,7 @@
     article.scrollIntoView({block: 'start'});
   }
   window.addEventListener('hashchange', revealArticle);
-  document.querySelectorAll('.must-read-meta a[href^="#"], .must-read-title[href^="#"], .card .title a[href^="#"]').forEach((link) => {
+  document.querySelectorAll('.overview a[href^="#"], .card .title a[href^="#"]').forEach((link) => {
     link.addEventListener('click', () => {
       if (location.hash === link.getAttribute('href')) revealArticle();
     });
