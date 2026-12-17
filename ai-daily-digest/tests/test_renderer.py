@@ -328,6 +328,26 @@ def test_must_read_thresholds_are_configurable(cfg):
     assert must_read_items(cfg, [candidate], limit=0) == []
 
 
+def test_interests_link_only_to_published_stories_across_sections(cfg):
+    cfg["sections"]["industry"]["limit"] = 1
+    science = NewsItem("s", "industry", "AI for science", "https://example.com/s", "Blog",
+                       meta={"quality_score": 90, "headline_zh": "AI 帮助科学家发现新材料"})
+    quant = NewsItem("q", "arxiv", "LLMs for trading", "https://example.com/q", "arXiv")
+    omitted = NewsItem("o", "industry", "AI Scientist demo", "https://example.com/o", "Blog")
+    path = render(cfg, [science, quant, omitted], [], datetime(2026, 12, 17))
+    soup = BeautifulSoup(path.read_text(encoding="utf8"), "html.parser")
+    groups = soup.select("#interests details")
+    assert len(groups) == 2
+    assert [g.summary.get_text(" ", strip=True) for g in groups] == [
+        "AI for Science 1 条", "AI 量化投资 1 条",
+    ]
+    assert len(soup.select("#interests .interest-empty")) == 6
+    assert groups[0].a.text == science.meta["headline_zh"]
+    for group, story in zip(groups, (science, quant), strict=True):
+        assert len(group.select("a")) == 1
+        assert soup.select_one(group.a["href"]).get("id") == story.meta["article_id"]
+
+
 def test_empty_report_has_no_must_read_block(cfg):
     path = render(cfg, [], ["旧要点"], datetime(2026, 7, 18), update_latest=False)
     soup = BeautifulSoup(path.read_text(encoding="utf-8"), "html.parser")

@@ -40,12 +40,48 @@ def test_focus_topics_reach_selection_tags_and_trends(cfg):
         assert PATTERNS[topic].search(title)
 
 
+def test_domain_interests_do_not_force_papers_into_the_agent_section(cfg):
+    for title, topic in [
+        ("AI for Science", "AI for Science"),
+        ("AI4S for materials", "AI for Science"),
+        ("Reconstructing molecular structures with AI", "AI for Science"),
+        ("神经网络辅助材料发现", "AI for Science"),
+        ("AlphaFold 预测蛋白质结构", "AI for Science"),
+        ("Machine learning in quantitative finance", "AI 量化投资"),
+        ("Language models for trading", "AI 量化投资"),
+        ("Portfolio optimisation with reinforcement learning", "AI 量化投资"),
+        ("量化+AI", "AI 量化投资"),
+        ("大模型量化选股与 RSI 因子挖掘", "AI 量化投资"),
+        ("LLMs for RSI trading signals", "AI 量化投资"),
+    ]:
+        item = paper("1", title)
+        assert focus_topics(title) == [topic]
+        assert has_paper_model_focus(title, "")
+        assert has_community_ai_context(title, "")
+        route_paper_topics(cfg, [item])
+        assert item.section == "arxiv"
+        assert topic in topic_tags(item)
+        assert PATTERNS[topic].search(title)
+        assert not PATTERNS["推理优化"].search(title)
+
+
+def test_domain_interests_exclude_model_quantization_and_unrelated_research(cfg):
+    for title in ["量化交易实战", "RSI trading signals", "材料科学进展", "Scientific discovery",
+                  "LLM quantization", "AI 模型量化部署", "Quantization for AI inference"]:
+        assert not focus_topics(title)
+    assert PATTERNS["推理优化"].search("AI 模型量化部署")
+    original = paper("1", "Benchmark for AI scientists")
+    route_paper_topics(cfg, [original])
+    assert original.section == "eval"
+    assert "AI for Science" in topic_tags(original)
+
+
 def test_bare_rsi_and_unrelated_meanings_do_not_create_ai_signals():
     for text in ["RSI", "RSI overbought", "Repetitive strain injury (RSI)", "impersonal agents"]:
         assert not focus_topics(text)
         assert not has_paper_model_focus(text, "")
         assert not has_community_ai_context(text, "")
-    assert not focus_topics("Using an LLM to explain RSI trading signals")
+    assert focus_topics("Using an LLM to explain RSI trading signals") == ["AI 量化投资"]
     assert not has_community_ai_context("Notes", "https://example.com/recursive-self-improvement")
     assert not focus_topics("version 3 of the LLM")
     assert not focus_topics("The impact of computer use on sleep")

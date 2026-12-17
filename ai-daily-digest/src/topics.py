@@ -22,15 +22,55 @@ log = logging.getLogger(__name__)
 
 # 只对论文板做专题分流，非论文资讯不参与。
 ROUTABLE_SECTIONS = {"arxiv", "papers"}
+# A domain on its own does not establish an AI application.
+AI_METHOD = (
+    r"(?<![a-z0-9])(?:ai|llms?|ml|gpt|chatgpt|gemini|claude|deepseek|artificial intelligence|"
+    r"(?:machine|deep|reinforcement)[- ]learning|neural (?:networks?|operators?)|"
+    r"(?:language|foundation|diffusion) models?)(?![a-z])"
+    r"|人工智能|大模型|机器学习|深度学习|强化学习|神经网络|智能体"
+)
+SCIENCE = (
+    r"\b(?:scientific (?:discovery|research|computing|simulation|reasoning)|scientists|"
+    r"materials? (?:science|discovery|design)|computational (?:physics|chemistry|biology)|"
+    r"molecular (?:design|discovery|simulation|dynamics|structures?)|protein (?:folding|design|"
+    r"structure)|drug discovery|theorem proving|weather forecasting|physics simulation)\b"
+    r"|科学(?:发现|研究|计算|模拟)|科研|材料(?:发现|设计|科学)|分子(?:设计|模拟|结构)|"
+    r"蛋白质(?:折叠|结构|设计)|药物研发|新药发现|定理证明|气象预测"
+)
+QUANT_FINANCE = (
+    r"\b(?:(?:quant(?:itative)?|algorithmic|systematic|high[- ]frequency)[- ]"
+    r"(?:finance|investing|investment|trading|strategies)|trading (?:agents?|strategies|signals)|"
+    r"for (?:stock |equity |financial )?trading|stock selection|financial time series|"
+    r"portfolio (?:management|optimi[sz]ation|allocation|selection)|asset pricing|"
+    r"alpha (?:mining|discovery|generation|factors?)|factor investing|"
+    r"(?:stock|equity|financial market) (?:price |return )?(?:prediction|forecasting))\b"
+    r"|量化(?:金融|交易|投资|策略|选股|投研|基金)|算法交易|高频交易|因子(?:挖掘|选股|投资)|"
+    r"投资组合(?:优化|管理)|资产定价|金融时间序列|股票预测|股价预测|交易信号|交易策略"
+)
+DOMAIN_TOPICS = {
+    "AI for Science": (
+        r"(?<![a-z])(?:ai[- ]?4[- ]?s(?:cience)?|ai[- ]for[- ]science|ai scientists?|"
+        r"alphafold\d*|scientific (?:ai|agents?)|artificial intelligence for science)(?![a-z])"
+        r"|科学智能|科研智能体|AI\s*科学家|^(?=.*(?:" + AI_METHOD + r")).*(?:" + SCIENCE + r")"
+    ),
+    "AI 量化投资": (
+        r"(?<![a-z])(?:ai[- ]quant|quant[- ]ai|(?:ai|llms?)(?:[- ]for)?[- ]trading|"
+        r"quantitative[- ]ai)(?![a-z])"
+        r"|量化\s*[+＋×]\s*AI|AI\s*[+＋×]\s*量化|AI\s*量化(?=$|[，。！：:])"
+        r"|^(?=.*(?:" + AI_METHOD + r")).*(?:" + QUANT_FINANCE + r")"
+    ),
+}
+
 # A bare RSI is ambiguous (finance, ergonomics). Require an AI cue for the acronym.
-FOCUS_TOPICS = {
+AGENT_TOPICS = {
     "递归自我改进": (
         r"(?<![a-z])recursive(?:ly)?[- ]self[- ]improv(?:ement|ements|ing)(?![a-z])"
         r"|递归式?自我?(?:改进|提升|优化)"
         r"|^(?=.*(?:(?<![a-z])(?:llms?|agi|asi|self[- ]improving|ai agents?)(?![a-z])"
         r"|大模型|智能体))"
         r"(?!.*(?:relative strength|repetitive strain|trading|oversold|overbought|"
-        r"\bmacd\b|相对强弱|超买|超卖|炒股)).*(?<![a-z0-9_])RSI(?![a-z0-9_])"
+        r"\bmacd\b|相对强弱|超买|超卖|炒股|量化|交易|选股|股价|股票|因子|金融|"
+        r"\b(?:stocks?|finance|investing|quant)\b)).*(?<![a-z0-9_])RSI(?![a-z0-9_])"
     ),
     "个人智能体": (
         r"(?<![a-z])personal[- ](?:ai[- ](?:agents?|assistants?)|agents?)(?![a-z])"
@@ -53,6 +93,7 @@ FOCUS_TOPICS = {
     ),
     "MCP Apps": r"(?<![a-z])mcp[- ]apps?(?![a-z])|MCP\s*交互式应用",
 }
+FOCUS_TOPICS = {**DOMAIN_TOPICS, **AGENT_TOPICS}
 FOCUS_PATTERNS = {name: re.compile(expr, re.I) for name, expr in FOCUS_TOPICS.items()}
 
 
@@ -133,7 +174,7 @@ def route_paper_topics(cfg: dict, items: list[NewsItem]) -> None:
         title = item.title.lower()
         for section, keywords in active:
             if any(keyword in title for keyword in keywords) or (
-                section == "agent" and focus_topics(title)
+                section == "agent" and any(t in AGENT_TOPICS for t in focus_topics(title))
             ):
                 item.section = section
                 counts[section] = counts.get(section, 0) + 1

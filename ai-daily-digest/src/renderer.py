@@ -24,7 +24,7 @@ from .editorial import (
 )
 from .insights import article_id, build_insights
 from .models import NewsItem
-from .topics import ROUTABLE_SECTIONS, paper_topic_sections
+from .topics import FOCUS_TOPICS, ROUTABLE_SECTIONS, focus_topics, paper_topic_sections
 from .utils import canonical_url, safe_http_url, take_with_source_limit
 
 log = logging.getLogger(__name__)
@@ -310,12 +310,17 @@ def render(cfg: dict, items: list[NewsItem], overview: list[str],
     sections.sort(key=lambda s: order.index(s["key"]) if s["key"] in order
                   else len(order) + int(s["key"] == "papers-group"))
     published = [item for section in sections for item in section["entries"]]
+    interests: dict[str, list[NewsItem]] = {topic: [] for topic in FOCUS_TOPICS}
+    for item in sorted(published, key=quality_sort_key, reverse=True):
+        for topic in focus_topics(item.title):
+            interests[topic].append(item)
     insights = build_insights(Path(cfg["_root"]) / "history", report_date.date(), published)
     generated = datetime.now(ZoneInfo(cfg.get("timezone", "Asia/Shanghai")))
     html = template.render(
         date_str=report_date.strftime("%Y-%m-%d"),
         weekday=WEEKDAYS[report_date.weekday()],
         must_reads=must_reads,
+        interests=interests if published else {},
         insights=insights,
         follow_ups=[i for i in published if i.meta.get("follow_up_date")],
         sections=sections,

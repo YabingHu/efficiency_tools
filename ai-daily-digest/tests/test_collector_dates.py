@@ -115,6 +115,8 @@ def test_arxiv_query_and_filter_are_anchored_to_report_date(monkeypatch, cfg):
     )
     result = arxiv_papers.collect(cfg, date(2026, 7, 10))
     assert "submittedDate:" in captured["search_query"]
+    assert "cat:physics.comp-ph" in captured["search_query"]
+    assert "cat:q-fin.TR" in captured["search_query"]
     assert "20260710" in captured["search_query"]
     assert [item.id for item in result] == ["arxiv:2607.01234"]
 

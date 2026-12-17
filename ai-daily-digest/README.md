@@ -115,14 +115,25 @@ GitHub 会为最多
 AI 相关的观点、技术观察和开发经验均可入选，选稿仍会检查原文信息量并过滤广告。
 中文关键词搜索由 `sources.last30days.chinese.enabled` 控制，当前关闭。
 
-### 搜索主题
+### 我的关注与搜索主题
+
+首页「我的关注」汇总当期已刊文章，展开主题可跳转到正文。同一篇文章可以命中多个主题，
+每个主题只统计一次。没有合格稿件时标记「本期无入选」。关注主题不占独立的论文专题名额。
+
+- **AI for Science** 关注科学发现、材料和分子研究、科学计算等 AI 应用。
+- **AI 量化投资** 关注机器学习与因子挖掘、交易策略、资产定价和投资组合优化的结合。
+  模型压缩中的量化不计入投资主题，交易指标 RSI 不计入递归自我改进。
+
+两个方向均接入 Hacker News 和英文社区搜索，也参与论文、GitHub 和趋势匹配。
+arXiv 的采集范围扩展至计算工程、计算物理和量化金融的交易、组合管理与统计分类，
+沿用现有选稿门槛。
 
 除通用模型查询外，Hacker News、X 和英文社区还搜索递归自我改进（RSI）、个人智能体
 （Personal Agent）、电脑操作（Computer Use）、智能体协作（Agent Teams）、智能体技能
 （Agent Skills）和 MCP Apps。具体搜索词在 `config.yaml` 的 `sources.hackernews.queries`、
 `sources.x_twscrape.queries` 和 `sources.last30days.english.queries` 中。
-英文社区保留原有 `topic`，最多追加 4 条查询，共享结果数和超时限制。最后一条用 OR
-组合电脑操作、智能体协作、技能和 MCP Apps，Hacker News 按关键词分开查询。
+英文社区保留原有 `topic`，最多追加 4 条查询，共享结果数和超时限制。同一条查询可以用 OR
+组合多个关键词，Hacker News 按关键词分开查询。
 配置多条查询时使用默认搜索深度，避免快速模式只保留第一条。删除附加查询即可恢复快速模式。
 
 论文、GitHub 热榜与社区选稿复用 `src/topics.py` 的中英文匹配规则。只有出现 LLM、

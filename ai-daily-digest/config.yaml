@@ -69,7 +69,7 @@ sections:
   arxiv:
     enabled: true
     title: "🔬 arXiv 新论文"
-    subtitle: "cs.CL / cs.AI / cs.LG 最新提交"
+    subtitle: "语言、机器学习、计算科学与量化金融领域的新论文"
     limit: 6
   eval:
     enabled: true
@@ -240,7 +240,7 @@ sources:
   hf_papers:
     max_fetch: 16          # 抓取数量（最终由 limit 截断）
   arxiv:
-    categories: [cs.CL, cs.AI, cs.LG]
+    categories: [cs.CL, cs.AI, cs.LG, cs.CE, physics.comp-ph, q-fin.TR, q-fin.PM, q-fin.ST]
     max_results: 50
     lookback_hours: 36
     max_staleness_hours: 120
@@ -346,6 +346,12 @@ sources:
       - multi-agent
       - agent skills
       - MCP Apps
+      - AI for science
+      - AI scientist
+      - AI scientific discovery
+      - LLM trading
+      - machine learning quantitative finance
+      - AI portfolio optimization
     min_points: 40
     lookback_hours: 30
     workers: 5
@@ -423,9 +429,9 @@ sources:
       # 通用搜索以外的独立查询，共享同一轮的结果上限和超时。
       queries:
         - recursive self-improvement
-        - personal agent
-        - personal AI agent
+        - '"personal agent" OR "personal AI agent"'
         - '"computer use" OR "agent teams" OR "agent skills" OR "MCP Apps"'
+        - '"AI for science" OR "AI scientist" OR "AI trading" OR "LLM trading" OR "AI quant"'
       sources: [reddit, youtube, bluesky]  # X 使用上方免费通道，不调用付费后端
       lookback_days: 2
       timeout_seconds: 150

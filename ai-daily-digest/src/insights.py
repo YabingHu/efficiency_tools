@@ -16,7 +16,9 @@ TOPICS = {
     "智能体协作": FOCUS_TOPICS["智能体协作"] + r"|\bmulti[- ]?agents?\b|多智能体",
     "编程助手": (r"(?<![a-z0-9])(?:claude[- ]code|codex|gemini[- ]cli|copilot|coding agents?)"
                  r"(?![a-z0-9])|编程助手|编程智能体"),
-    "推理优化": (r"kv[- ]cache|speculative decoding|quantization|推理加速|量化|投机解码"
+    "推理优化": (r"kv[- ]cache|speculative decoding|quantization|推理加速|投机解码"
+                 r"|(?:模型|权重|低比特|[248]\s*bit)\s*量化(?!金融|交易|投资|策略|选股|投研|基金)"
+                 r"|量化(?:模型|推理|部署)"
                  r"|prefix cache"),
     "推理框架": r"(?<![a-z0-9])(?:vllm|sglang)(?![a-z0-9])",
     "上下文与记忆": r"long[- ]context|context window|agent memory|长上下文|上下文窗口|智能体记忆",

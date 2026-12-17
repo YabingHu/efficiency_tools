@@ -47,8 +47,9 @@ def test_english_extra_queries_share_plan_and_keep_single_query_quick(cfg, monke
     plan = json.loads(args[args.index("--plan") + 1])
     assert "--quick" not in args
     assert [q["search_query"] for q in plan["subqueries"]] == [
-        settings["topic"], "recursive self-improvement", "personal agent", "personal AI agent",
+        settings["topic"], "recursive self-improvement", '"personal agent" OR "personal AI agent"',
         '"computer use" OR "agent teams" OR "agent skills" OR "MCP Apps"',
+        '"AI for science" OR "AI scientist" OR "AI trading" OR "LLM trading" OR "AI quant"',
     ]
     assert len({q["label"] for q in plan["subqueries"]}) == 5
     assert all(set(q["sources"]) == set(settings["sources"]) for q in plan["subqueries"])
