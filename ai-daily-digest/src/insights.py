@@ -7,6 +7,7 @@ from datetime import date, timedelta
 from pathlib import Path
 
 from .models import NewsItem
+from .topics import FOCUS_PATTERNS
 
 TOPICS = {
     "编程助手": (r"(?<![a-z0-9])(?:claude[- ]code|codex|gemini[- ]cli|copilot|coding agents?)"
@@ -25,7 +26,7 @@ TOPICS = {
     "模型安全": r"prompt injection|jailbreak|ai safety|llm safety|提示注入|越狱|模型安全",
     "机器人学习": r"robot learning|robotic manipulation|embodied ai|机器人学习|具身智能",
 }
-PATTERNS = {topic: re.compile(pattern, re.I) for topic, pattern in TOPICS.items()}
+PATTERNS = FOCUS_PATTERNS | {topic: re.compile(pattern, re.I) for topic, pattern in TOPICS.items()}
 
 LANES = {
     "community": "社区讨论", "community_cn": "社区讨论", "industry": "业界动态",

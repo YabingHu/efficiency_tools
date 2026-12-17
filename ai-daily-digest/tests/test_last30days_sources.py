@@ -1,3 +1,4 @@
+import json
 from copy import deepcopy
 from datetime import date
 from pathlib import Path
@@ -28,6 +29,31 @@ def test_chinese_search_drops_irrelevant_and_known_outdated_results():
         "https://example.com/recent", "https://example.com/boundary",
         "https://example.com/unknown",
     ]
+
+
+def test_english_extra_queries_share_plan_and_keep_single_query_quick(cfg, monkeypatch):
+    settings = cfg["sources"]["last30days"]["english"]
+    monkeypatch.setattr(last30days_sources, "_script_path", lambda *_: Path("engine.py"))
+    calls = []
+
+    def run(script, args, timeout):
+        calls.append(args)
+        assert timeout == settings["timeout_seconds"]
+        return {"results": []}
+
+    monkeypatch.setattr(last30days_sources, "_run_engine", run)
+    last30days_sources._collect_english(cfg, date(2026, 12, 17), settings)
+    args, = calls
+    plan = json.loads(args[args.index("--plan") + 1])
+    assert "--quick" not in args
+    assert [q["search_query"] for q in plan["subqueries"]] == [
+        settings["topic"], "recursive self-improvement", "personal agent", "personal AI agent",
+    ]
+    assert len({q["label"] for q in plan["subqueries"]}) == 4
+    assert all(set(q["sources"]) == set(settings["sources"]) for q in plan["subqueries"])
+    settings.pop("queries")
+    last30days_sources._collect_english(cfg, date(2026, 12, 17), settings)
+    assert "--quick" in calls[-1]
 
 
 def test_english_results_map_reddit_and_x_only():

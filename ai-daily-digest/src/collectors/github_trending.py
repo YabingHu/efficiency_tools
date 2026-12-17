@@ -10,6 +10,7 @@ from bs4 import BeautifulSoup
 
 from ..http_client import get as http_get
 from ..models import NewsItem
+from ..topics import focus_topics
 
 log = logging.getLogger(__name__)
 
@@ -141,7 +142,7 @@ def collect(cfg: dict, today) -> list[NewsItem]:
             meta={"language": lang, "stars_today": stars_today},
         )
         blob = (repo + " " + desc).lower()
-        if any(_matches_keyword(blob, keyword) for keyword in keywords):
+        if any(_matches_keyword(blob, keyword) for keyword in keywords) or focus_topics(blob):
             matched.append(item)
 
     # 不用无关项目补满；仅为有限数量的 AI 候选抓正文，避免放大采集耗时。

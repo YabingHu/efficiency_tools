@@ -115,6 +115,18 @@ GitHub 会为最多
 AI 相关的观点、技术观察和开发经验均可入选，选稿仍会检查原文信息量并过滤广告。
 中文关键词搜索由 `sources.last30days.chinese.enabled` 控制，当前关闭。
 
+### 搜索主题
+
+除通用模型查询外，Hacker News、X 和英文社区还搜索递归自我改进（RSI）与个人智能体
+（Personal Agent）。具体搜索词在 `config.yaml` 的 `sources.hackernews.queries`、
+`sources.x_twscrape.queries` 和 `sources.last30days.english.queries` 中。
+英文社区保留原有 `topic`，最多追加 3 条独立查询，共享结果数和超时限制。
+配置多条查询时使用默认搜索深度，避免快速模式只保留第一条。删除附加查询即可恢复快速模式。
+
+论文、GitHub 热榜与社区选稿复用 `src/topics.py` 的中英文匹配规则。只有出现 LLM、
+AGI 等上下文且没有交易指标、重复性劳损等干扰词时，才会按英文缩写 RSI 识别主题。
+标题命中的文章会显示主题标签，论文沿用现有专题优先级，趋势仍需满足跨日和多来源门槛。
+
 「中文媒体」的量子位来源会在摘要前补读 `.article` 正文，每次最多 6 条、3 个并发，
 连接和读取超时分别为 5/10 秒；失败时保留原有 RSS 摘要。上限由
 `sources.rss.content_fetch_limit` 和 `content_workers` 控制，单个 feed 使用

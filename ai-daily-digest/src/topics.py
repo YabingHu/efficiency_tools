@@ -22,6 +22,28 @@ log = logging.getLogger(__name__)
 
 # 只对论文板做专题分流，非论文资讯不参与。
 ROUTABLE_SECTIONS = {"arxiv", "papers"}
+# A bare RSI is ambiguous (finance, ergonomics). Require an AI cue for the acronym.
+FOCUS_TOPICS = {
+    "递归自我改进": (
+        r"(?<![a-z])recursive(?:ly)?[- ]self[- ]improv(?:ement|ements|ing)(?![a-z])"
+        r"|递归式?自我?(?:改进|提升|优化)"
+        r"|^(?=.*(?:\b(?:llms?|agi|asi|self[- ]improving|ai agents?)\b|大模型|智能体))"
+        r"(?!.*(?:relative strength|repetitive strain|trading|oversold|overbought|"
+        r"\bmacd\b|相对强弱|超买|超卖|炒股)).*(?<![a-z0-9_])RSI(?![a-z0-9_])"
+    ),
+    "个人智能体": (
+        r"(?<![a-z])personal[- ](?:ai[- ](?:agents?|assistants?)|agents?)(?![a-z])"
+        r"|个人(?:专属)?\s*(?:AI\s*)?智能体|个人\s*AI\s*(?:助手|agents?)"
+    ),
+}
+FOCUS_PATTERNS = {name: re.compile(expr, re.I) for name, expr in FOCUS_TOPICS.items()}
+
+
+def focus_topics(text: str) -> list[str]:
+    content = " ".join(text.split())
+    return [name for name, pattern in FOCUS_PATTERNS.items() if pattern.search(content)]
+
+
 PAPER_MODEL_FOCUS = re.compile(
     r"\b(?:llms?|vlms?|mllms?|language models?|foundation models?|"
     r"large[- ](?:multimodal|reasoning|vision|audio|speech) models?|"
@@ -39,7 +61,8 @@ PAPER_MODEL_FOCUS = re.compile(
 
 def has_paper_model_focus(title: str, abstract: str) -> bool:
     """Require clear model or agent context beyond generic task terminology."""
-    return bool(PAPER_MODEL_FOCUS.search(f"{title}\n{abstract}"))
+    content = f"{title}\n{abstract}"
+    return bool(PAPER_MODEL_FOCUS.search(content) or focus_topics(content))
 
 
 def is_paper(item: NewsItem) -> bool:
@@ -92,7 +115,9 @@ def route_paper_topics(cfg: dict, items: list[NewsItem]) -> None:
             continue
         title = item.title.lower()
         for section, keywords in active:
-            if any(keyword in title for keyword in keywords):
+            if any(keyword in title for keyword in keywords) or (
+                section == "agent" and focus_topics(title)
+            ):
                 item.section = section
                 counts[section] = counts.get(section, 0) + 1
                 break

@@ -453,23 +453,28 @@ def _collect_english(cfg: dict, report_date, source_cfg: dict) -> list[NewsItem]
             sites[EN_SOURCE_LABELS.get(source, source)] = {"status": "missing_runtime"}
         return []
     topic = source_cfg.get("topic", "LLM OR GPT OR Claude OR Gemini OR DeepSeek")
+    queries = list(dict.fromkeys([topic, *(q.strip() for q in source_cfg.get("queries", []))]))
     plan = {
         "intent": "breaking_news",
         "freshness_mode": "strict_recent",
         "cluster_mode": "story",
         "subqueries": [{
-            "label": "ai-community",
-            "search_query": topic,
-            "ranking_query": "What AI and LLM developments are gaining meaningful discussion?",
+            "label": f"focus-{index}" if index else "ai-community",
+            "search_query": query,
+            "ranking_query": (
+                f"AI research, tools and developer experience with {query}" if index
+                else "What AI and LLM developments are gaining meaningful discussion?"
+            ),
             "sources": sorted(sources),
             "weight": 1.0,
-        }],
+        } for index, query in enumerate(queries)],
     }
     payload = _run_engine(script, [
         topic,
         "--emit", "json",
         "--json-profile", "agent",
-        "--quick",
+        # The pinned engine trims explicit plans to a single query in quick mode.
+        *(["--quick"] if len(queries) == 1 else []),
         "--days", str(source_cfg.get("lookback_days", 2)),
         "--as-of", report_date.isoformat(),
         "--search", ",".join(sorted(sources)),
@@ -492,7 +497,9 @@ def _collect_english(cfg: dict, report_date, source_cfg: dict) -> list[NewsItem]
             state = "failed"
         else:
             state = "ok" if any(item.source == label for item in items) else "empty"
-        sites[label] = {"status": state, "received_items": received}
+        sites[label] = {
+            "status": state, "received_items": received, "planned_queries": len(queries),
+        }
         if upstream:
             log.info("%s 来源状态: %s", label, upstream)
     return items

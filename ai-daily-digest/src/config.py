@@ -340,6 +340,12 @@ def validate_config(cfg: dict) -> None:
             f"{path}.timeout_seconds",
             maximum=600,
         )
+        queries = language_cfg.get("queries", [])
+        if (not isinstance(queries, list) or len(queries) > 3
+                or not all(isinstance(q, str) and q.strip() and len(q) <= 120 for q in queries)):
+            raise ValueError(
+                f"{path}.queries 必须是最多 3 条非空查询的数组，每条不超过 120 字符"
+            )
         if language == "english":
             _positive_int(language_cfg.get("max_results", 16), f"{path}.max_results", maximum=100)
             _positive_int(
@@ -348,17 +354,6 @@ def validate_config(cfg: dict) -> None:
                 maximum=50,
             )
         else:
-            queries = language_cfg.get("queries", [])
-            if (
-                not isinstance(queries, list) or len(queries) > 3
-                or not all(
-                    isinstance(query, str) and query.strip() and len(query) <= 120
-                    for query in queries
-                )
-            ):
-                raise ValueError(
-                    f"{path}.queries 必须是最多 3 条非空查询的数组，每条不超过 120 字符"
-                )
             if not isinstance(language_cfg.get("practice_only", True), bool):
                 raise ValueError(f"{path}.practice_only 必须是布尔值")
             _positive_int(

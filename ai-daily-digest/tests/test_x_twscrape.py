@@ -56,13 +56,26 @@ def x_cfg(cfg, monkeypatch):
     monkeypatch.delenv("X_AUTH_TOKEN", raising=False)
     monkeypatch.delenv("X_CT0", raising=False)
     cfg["sources"]["x_twscrape"].update(
-        accounts=["example", "other"], request_delay_seconds=0,
+        accounts=["example", "other"], queries=[], request_delay_seconds=0,
     )
     return cfg
 
 
 def fetch(cfg):
     return asyncio.run(x._fetch(cfg, COOKIES, NOW - timedelta(hours=48), NOW))
+
+
+def test_topic_queries_fit_after_full_account_batches(cfg, monkeypatch):
+    settings = cfg["sources"]["x_twscrape"]
+    settings["request_delay_seconds"] = 0
+    size = settings["max_per_query"]
+    count = len(settings["accounts"]) + len(settings["queries"])
+    api = FakeAPI([[tweet(i * size + n) for n in range(size)] for i in range(count)])
+    monkeypatch.setattr(x, "_create_api", lambda *_: api)
+    fetch(cfg)
+    assert len(api.queries) == count
+    assert "recursive self-improvement" in api.queries[-2]
+    assert "personal agent" in api.queries[-1]
 
 
 def test_missing_and_partial_credentials_do_not_start_network(x_cfg, monkeypatch, caplog):

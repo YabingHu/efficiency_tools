@@ -8,7 +8,7 @@ from collections import Counter, defaultdict
 
 from .events import annotate_event, merge_event_sources
 from .models import NewsItem
-from .topics import has_paper_model_focus, is_paper
+from .topics import focus_topics, has_paper_model_focus, is_paper
 
 AI_TERMS = (
     "ai", "llm", "gpt", "agent", "rag", "model", "transformer", "claude",
@@ -35,6 +35,8 @@ def has_community_ai_context(title: str, text: str) -> bool:
     if text.startswith(("Lobsters AI 社区：", "GenAI Stack Exchange：")):
         text = ""
     content = re.sub(r"https?://\S+|@[A-Za-z0-9_]+", " ", f"{title} {text}").lower()
+    if focus_topics(content):
+        return True
     for term in COMMUNITY_AI_TERMS:
         if term.isascii():
             if re.search(r"(?<![a-z0-9_])" + re.escape(term) + r"s?(?![a-z_])", content):
@@ -157,7 +159,7 @@ def score_item_quality(item: NewsItem) -> float:
         score -= 12
         reasons.append("素材偏短")
 
-    if item.meta.get("activity_kind") or _contains_any(text, AI_TERMS):
+    if item.meta.get("activity_kind") or _contains_any(text, AI_TERMS) or focus_topics(text):
         score += 8
         reasons.append("AI 相关性强")
     else:
@@ -276,7 +278,7 @@ def prioritize_tools(items: list[NewsItem]) -> list[NewsItem]:
 
 def topic_tags(item: NewsItem) -> list[str]:
     text = _haystack(item)
-    tags = []
+    tags = focus_topics(item.title)
     if is_paper(item):
         tags.append("论文")
     if any(term in text for term in ("agent", "智能体", "tool use", "tool calling")):

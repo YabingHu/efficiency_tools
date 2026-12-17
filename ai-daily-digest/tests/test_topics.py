@@ -1,12 +1,44 @@
 from datetime import date
 
 from src import main
+from src.editorial import has_community_ai_context, topic_tags
+from src.insights import PATTERNS
 from src.models import NewsItem
 from src.topics import (
+    focus_topics,
+    has_paper_model_focus,
     merge_collection_keywords,
     paper_topic_sections,
     route_paper_topics,
 )
+
+
+def test_focus_topics_reach_selection_tags_and_trends(cfg):
+    for title, topic in [
+        ("Recursive self-improvement in practice", "递归自我改进"),
+        ("RSI for LLMs", "递归自我改进"),
+        ("递归式自我改进", "递归自我改进"),
+        ("Building personal agents", "个人智能体"),
+        ("Personal AI assistants with memory", "个人智能体"),
+        ("个人智能体的长期记忆", "个人智能体"),
+    ]:
+        item = paper("1", title)
+        assert has_paper_model_focus(title, "")
+        assert has_community_ai_context(title, "")
+        route_paper_topics(cfg, [item])
+        assert item.section == "agent"
+        assert topic in topic_tags(item)
+        assert PATTERNS[topic].search(title)
+
+
+def test_bare_rsi_and_unrelated_meanings_do_not_create_ai_signals():
+    for text in ["RSI", "RSI overbought", "Repetitive strain injury (RSI)", "impersonal agents"]:
+        assert not focus_topics(text)
+        assert not has_paper_model_focus(text, "")
+        assert not has_community_ai_context(text, "")
+    assert not focus_topics("Using an LLM to explain RSI trading signals")
+    assert not has_community_ai_context("Notes", "https://example.com/recursive-self-improvement")
+    assert not focus_topics("version 3 of the LLM")
 
 
 def paper(item_id, title, text="", section="arxiv"):

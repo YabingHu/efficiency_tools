@@ -7,7 +7,7 @@ import feedparser
 
 from ..http_client import get as http_get
 from ..models import NewsItem
-from ..topics import merge_collection_keywords
+from ..topics import focus_topics, merge_collection_keywords
 from ..utils import report_end_utc
 
 log = logging.getLogger(__name__)
@@ -63,7 +63,8 @@ def _make_item(
 ) -> NewsItem | None:
     title = " ".join(entry.title.split())
     summary = RSS_SUMMARY_PREFIX.sub("", " ".join(entry.summary.split()))
-    if keywords and not any(k in f"{title} {summary}".lower() for k in keywords):
+    content = f"{title} {summary}".lower()
+    if keywords and not any(k in content for k in keywords) and not focus_topics(content):
         return None
     arxiv_id = _arxiv_id(entry)
     if not arxiv_id:

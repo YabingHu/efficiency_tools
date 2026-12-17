@@ -99,7 +99,7 @@ sections:
   agent:
     enabled: true
     title: "🤖 智能体"
-    subtitle: "Agent · 多智能体 · 工具调用 · 规划编排"
+    subtitle: "个人智能体 · 递归自我改进 · 多智能体 · 工具调用 · 规划编排"
     limit: 6
   github:
     enabled: true
@@ -223,6 +223,11 @@ paper_topics:
       - process reward model
   - section: agent
     keywords:
+      - recursive self-improvement
+      - recursive self improvement
+      - recursively self-improving
+      - recursively self improving
+      - personal AI assistant
       - agent
       - agentic
       - tool use
@@ -325,7 +330,16 @@ sources:
         section: media
       # 可自行追加更多 RSS 源，格式: {name: 名称, url: 地址, section: industry|media}
   hackernews:
-    queries: ["LLM", "GPT", "Claude", "DeepSeek", "open source model"]
+    queries:
+      - LLM
+      - GPT
+      - Claude
+      - DeepSeek
+      - open source model
+      - recursive self-improvement
+      - RSI LLM
+      - personal agent
+      - personal AI agent
     min_points: 40
     lookback_hours: 30
     workers: 5
@@ -365,10 +379,12 @@ sources:
   x_twscrape:
     enabled: true
     accounts: [OpenAI, AnthropicAI, GoogleDeepMind, huggingface, Alibaba_Qwen, deepseek_ai, Kimi_Moonshot, karpathy, thsottiaux,AIatMeta]
-    queries: []  # 可追加具体主题；先使用账号名单控制采集范围
+    queries:
+      - '("recursive self-improvement" OR "递归自我改进" OR (RSI (LLM OR AGI))) -trading -crypto'
+      - '"personal agent" OR "personal AI agent" OR "个人智能体" OR "个人 AI 助手"'
     lookback_hours: 48
     max_per_query: 5
-    max_fetch: 40
+    max_fetch: 60  # 10 个账号和 2 条主题查询各最多 5 条
     timeout_seconds: 120
     request_timeout_seconds: 15
     request_delay_seconds: 2
@@ -395,6 +411,11 @@ sources:
     english:
       enabled: true
       topic: "LLM OR GPT OR Claude OR Gemini OR DeepSeek"
+      # 通用搜索以外的独立查询，共享同一轮的结果上限和超时。
+      queries:
+        - recursive self-improvement
+        - personal agent
+        - personal AI agent
       sources: [reddit, youtube, bluesky]  # X 使用上方免费通道，不调用付费后端
       lookback_days: 2
       timeout_seconds: 150
