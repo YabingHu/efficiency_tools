@@ -48,8 +48,9 @@ def test_english_extra_queries_share_plan_and_keep_single_query_quick(cfg, monke
     assert "--quick" not in args
     assert [q["search_query"] for q in plan["subqueries"]] == [
         settings["topic"], "recursive self-improvement", "personal agent", "personal AI agent",
+        '"computer use" OR "agent teams" OR "agent skills" OR "MCP Apps"',
     ]
-    assert len({q["label"] for q in plan["subqueries"]}) == 4
+    assert len({q["label"] for q in plan["subqueries"]}) == 5
     assert all(set(q["sources"]) == set(settings["sources"]) for q in plan["subqueries"])
     settings.pop("queries")
     last30days_sources._collect_english(cfg, date(2026, 12, 17), settings)

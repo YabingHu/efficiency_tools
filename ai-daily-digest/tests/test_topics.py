@@ -21,6 +21,15 @@ def test_focus_topics_reach_selection_tags_and_trends(cfg):
         ("Building personal agents", "个人智能体"),
         ("Personal AI assistants with memory", "个人智能体"),
         ("个人智能体的长期记忆", "个人智能体"),
+        ("Computer use VLA", "桌面与浏览器操作"),
+        ("OpenAI推出Skydive", "桌面与浏览器操作"),
+        ("用Agent Skills写测试", "智能体技能"),
+        ("Open-source alternative to OpenAI Skydive", "桌面与浏览器操作"),
+        ("Browser agents", "桌面与浏览器操作"),
+        ("Scaling agent teams", "智能体协作"),
+        ("LLM multi-agent systems", "智能体协作"),
+        ("Agent Skills in practice", "智能体技能"),
+        ("MCP Apps in GitHub Copilot", "MCP Apps"),
     ]:
         item = paper("1", title)
         assert has_paper_model_focus(title, "")
@@ -39,6 +48,11 @@ def test_bare_rsi_and_unrelated_meanings_do_not_create_ai_signals():
     assert not focus_topics("Using an LLM to explain RSI trading signals")
     assert not has_community_ai_context("Notes", "https://example.com/recursive-self-improvement")
     assert not focus_topics("version 3 of the LLM")
+    assert not focus_topics("The impact of computer use on sleep")
+    assert not focus_topics("Productivity skills for teachers")
+    assert not focus_topics("MCP application forms")
+    assert not focus_topics("Multi-agent traffic simulation")
+    assert not focus_topics("Skydive lessons this summer")
 
 
 def paper(item_id, title, text="", section="arxiv"):

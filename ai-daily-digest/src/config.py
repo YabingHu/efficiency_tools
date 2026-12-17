@@ -341,10 +341,12 @@ def validate_config(cfg: dict) -> None:
             maximum=600,
         )
         queries = language_cfg.get("queries", [])
-        if (not isinstance(queries, list) or len(queries) > 3
+        # The English plan has five slots including its primary topic.
+        query_limit = 4 if language == "english" else 3
+        if (not isinstance(queries, list) or len(queries) > query_limit
                 or not all(isinstance(q, str) and q.strip() and len(q) <= 120 for q in queries)):
             raise ValueError(
-                f"{path}.queries 必须是最多 3 条非空查询的数组，每条不超过 120 字符"
+                f"{path}.queries 必须是最多 {query_limit} 条非空查询的数组，每条不超过 120 字符"
             )
         if language == "english":
             _positive_int(language_cfg.get("max_results", 16), f"{path}.max_results", maximum=100)

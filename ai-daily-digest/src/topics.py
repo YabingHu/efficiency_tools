@@ -27,7 +27,8 @@ FOCUS_TOPICS = {
     "递归自我改进": (
         r"(?<![a-z])recursive(?:ly)?[- ]self[- ]improv(?:ement|ements|ing)(?![a-z])"
         r"|递归式?自我?(?:改进|提升|优化)"
-        r"|^(?=.*(?:\b(?:llms?|agi|asi|self[- ]improving|ai agents?)\b|大模型|智能体))"
+        r"|^(?=.*(?:(?<![a-z])(?:llms?|agi|asi|self[- ]improving|ai agents?)(?![a-z])"
+        r"|大模型|智能体))"
         r"(?!.*(?:relative strength|repetitive strain|trading|oversold|overbought|"
         r"\bmacd\b|相对强弱|超买|超卖|炒股)).*(?<![a-z0-9_])RSI(?![a-z0-9_])"
     ),
@@ -35,6 +36,22 @@ FOCUS_TOPICS = {
         r"(?<![a-z])personal[- ](?:ai[- ](?:agents?|assistants?)|agents?)(?![a-z])"
         r"|个人(?:专属)?\s*(?:AI\s*)?智能体|个人\s*AI\s*(?:助手|agents?)"
     ),
+    "桌面与浏览器操作": (
+        r"(?<![a-z])(?:browser|gui|desktop|computer[- ]use)[- ]agents?(?![a-z])"
+        r"|桌面智能体|浏览器智能体|桌面\s*AI\s*代理"
+        r"|^(?=.*(?:(?<![a-z])(?:ai|vla|llms?|agents?|openai|chatgpt|claude)(?![a-z])"
+        r"|智能体|大模型))"
+        r".*(?:\bcomputer[- ]use\b|(?<![a-z])skydive(?![a-z])|操作电脑)"
+    ),
+    "智能体协作": (
+        r"(?<![a-z])agent teams?(?![a-z])|多智能体协作|智能体团队|多代理协作"
+        r"|^(?=.*(?:\b(?:ai|llms?|language models?|agentic|claude|codex)\b|大模型))"
+        r".*(?:\bmulti[- ]?agents?\b|多智能体)"
+    ),
+    "智能体技能": (
+        r"(?<![a-z])(?:agent|claude|codex)[- ]skills?(?![a-z])|\bskill\.md\b|智能体技能"
+    ),
+    "MCP Apps": r"(?<![a-z])mcp[- ]apps?(?![a-z])|MCP\s*交互式应用",
 }
 FOCUS_PATTERNS = {name: re.compile(expr, re.I) for name, expr in FOCUS_TOPICS.items()}
 

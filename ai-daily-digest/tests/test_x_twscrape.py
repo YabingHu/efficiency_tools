@@ -74,8 +74,9 @@ def test_topic_queries_fit_after_full_account_batches(cfg, monkeypatch):
     monkeypatch.setattr(x, "_create_api", lambda *_: api)
     fetch(cfg)
     assert len(api.queries) == count
-    assert "recursive self-improvement" in api.queries[-2]
-    assert "personal agent" in api.queries[-1]
+    for phrase in ("recursive self-improvement", "personal agent", "computer use", "agent teams",
+                   "agent skills", "MCP Apps"):
+        assert any(phrase in query for query in api.queries)
 
 
 def test_missing_and_partial_credentials_do_not_start_network(x_cfg, monkeypatch, caplog):

@@ -340,6 +340,12 @@ sources:
       - RSI LLM
       - personal agent
       - personal AI agent
+      - computer use
+      - Skydive
+      - agent teams
+      - multi-agent
+      - agent skills
+      - MCP Apps
     min_points: 40
     lookback_hours: 30
     workers: 5
@@ -382,9 +388,12 @@ sources:
     queries:
       - '("recursive self-improvement" OR "递归自我改进" OR (RSI (LLM OR AGI))) -trading -crypto'
       - '"personal agent" OR "personal AI agent" OR "个人智能体" OR "个人 AI 助手"'
+      - '("computer use" (AI OR agent OR VLA)) OR "browser agent" OR "桌面智能体" OR ("Skydive" OpenAI)'
+      - '"agent teams" OR "multi-agent" OR "多智能体协作"'
+      - '"agent skills" OR "SKILL.md" OR "MCP Apps" OR "智能体技能"'
     lookback_hours: 48
     max_per_query: 5
-    max_fetch: 60  # 10 个账号和 2 条主题查询各最多 5 条
+    max_fetch: 75  # 10 个账号和 5 条主题查询各最多 5 条
     timeout_seconds: 120
     request_timeout_seconds: 15
     request_delay_seconds: 2
@@ -416,6 +425,7 @@ sources:
         - recursive self-improvement
         - personal agent
         - personal AI agent
+        - '"computer use" OR "agent teams" OR "agent skills" OR "MCP Apps"'
       sources: [reddit, youtube, bluesky]  # X 使用上方免费通道，不调用付费后端
       lookback_days: 2
       timeout_seconds: 150

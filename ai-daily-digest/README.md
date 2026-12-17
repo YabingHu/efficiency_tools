@@ -117,10 +117,12 @@ AI 相关的观点、技术观察和开发经验均可入选，选稿仍会检�
 
 ### 搜索主题
 
-除通用模型查询外，Hacker News、X 和英文社区还搜索递归自我改进（RSI）与个人智能体
-（Personal Agent）。具体搜索词在 `config.yaml` 的 `sources.hackernews.queries`、
+除通用模型查询外，Hacker News、X 和英文社区还搜索递归自我改进（RSI）、个人智能体
+（Personal Agent）、电脑操作（Computer Use）、智能体协作（Agent Teams）、智能体技能
+（Agent Skills）和 MCP Apps。具体搜索词在 `config.yaml` 的 `sources.hackernews.queries`、
 `sources.x_twscrape.queries` 和 `sources.last30days.english.queries` 中。
-英文社区保留原有 `topic`，最多追加 3 条独立查询，共享结果数和超时限制。
+英文社区保留原有 `topic`，最多追加 4 条查询，共享结果数和超时限制。最后一条用 OR
+组合电脑操作、智能体协作、技能和 MCP Apps，Hacker News 按关键词分开查询。
 配置多条查询时使用默认搜索深度，避免快速模式只保留第一条。删除附加查询即可恢复快速模式。
 
 论文、GitHub 热榜与社区选稿复用 `src/topics.py` 的中英文匹配规则。只有出现 LLM、

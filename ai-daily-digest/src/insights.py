@@ -7,17 +7,18 @@ from datetime import date, timedelta
 from pathlib import Path
 
 from .models import NewsItem
-from .topics import FOCUS_PATTERNS
+from .topics import FOCUS_TOPICS
 
 TOPICS = {
+    **FOCUS_TOPICS,
+    # Trend counts only see published titles. Keep the broader headline aliases here.
+    "桌面与浏览器操作": FOCUS_TOPICS["桌面与浏览器操作"] + r"|\bcomputer[- ]use\b|操作电脑",
+    "智能体协作": FOCUS_TOPICS["智能体协作"] + r"|\bmulti[- ]?agents?\b|多智能体",
     "编程助手": (r"(?<![a-z0-9])(?:claude[- ]code|codex|gemini[- ]cli|copilot|coding agents?)"
                  r"(?![a-z0-9])|编程助手|编程智能体"),
-    "桌面与浏览器操作": (r"computer use|browser agents?|gui agents?|操作电脑|桌面智能体"
-                      r"|浏览器智能体"),
     "推理优化": (r"kv[- ]cache|speculative decoding|quantization|推理加速|量化|投机解码"
                  r"|prefix cache"),
     "推理框架": r"(?<![a-z0-9])(?:vllm|sglang)(?![a-z0-9])",
-    "智能体协作": r"multi[- ]?agent|agent teams?|多智能体|多代理协作",
     "上下文与记忆": r"long[- ]context|context window|agent memory|长上下文|上下文窗口|智能体记忆",
     "视觉生成": (r"video (?:generation|diffusion)|image (?:generation|editing)"
                  r"|文生图|图像生成|视频生成"),
@@ -26,7 +27,7 @@ TOPICS = {
     "模型安全": r"prompt injection|jailbreak|ai safety|llm safety|提示注入|越狱|模型安全",
     "机器人学习": r"robot learning|robotic manipulation|embodied ai|机器人学习|具身智能",
 }
-PATTERNS = FOCUS_PATTERNS | {topic: re.compile(pattern, re.I) for topic, pattern in TOPICS.items()}
+PATTERNS = {topic: re.compile(pattern, re.I) for topic, pattern in TOPICS.items()}
 
 LANES = {
     "community": "社区讨论", "community_cn": "社区讨论", "industry": "业界动态",
